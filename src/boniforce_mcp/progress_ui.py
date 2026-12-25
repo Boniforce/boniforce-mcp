@@ -1,7 +1,7 @@
 """Self-contained MCP App shown while a Boniscore report is generated."""
 
 # Versioned because hosts cache UI resources by URI.
-BONISCORE_PROGRESS_UI_URI = "ui://boniforce/boniscore-progress-v2.html"
+BONISCORE_PROGRESS_UI_URI = "ui://boniforce/boniscore-progress-v3.html"
 
 BONISCORE_PROGRESS_HTML = r"""
 <!doctype html>
@@ -291,7 +291,7 @@ BONISCORE_PROGRESS_HTML = r"""
     <section class="result" aria-label="Boniscore-Ergebnis">
       <div class="score-box">
         <div class="label">Boniscore</div>
-        <div class="score-row"><span class="score" id="score">—</span><span class="out-of">/ 100</span></div>
+        <div class="score-row"><span class="score" id="score">—</span><span class="out-of" id="scale">/ 100</span></div>
       </div>
       <div class="decision-box">
         <div class="label">Einschätzung</div>
@@ -473,7 +473,9 @@ BONISCORE_PROGRESS_HTML = r"""
       function renderReport(payload) {
         const report = unwrap(payload);
         // Never render error envelopes or malformed responses as successful reports.
-        if (!("score" in report) && !("credit_assessment_result" in report)) {
+        const status = String(report.status || "").trim().toLowerCase();
+        const companyStatus = new Map([["active", "aktiv"], ["inactive", "inaktiv"], ["liquidation", "in Liquidation"]]).get(status);
+        if (!("score" in report) && !("credit_assessment_result" in report) && !(companyStatus && report.report_id)) {
           throw new Error("Missing report data");
         }
         reportId = report.report_id || reportId;
@@ -483,21 +485,31 @@ BONISCORE_PROGRESS_HTML = r"""
         card.classList.add("complete");
         card.setAttribute("aria-busy", "false");
         stateEl.textContent = "Fertig";
-        titleEl.textContent = "Boniscore liegt vor";
-        messageEl.textContent = "Die Bonitätsprüfung wurde abgeschlossen.";
+        const hasScore = Number.isFinite(report.score);
+        titleEl.textContent = hasScore ? "Boniscore liegt vor" : "Kein Boniscore verfügbar";
+        if (hasScore) {
+          messageEl.textContent = "Die Bonitätsprüfung wurde abgeschlossen.";
+        } else if (status === "inactive" || status === "liquidation") {
+          messageEl.textContent = `Das Unternehmen ist ${companyStatus}. Für diesen Status weist der Bericht keinen Boniscore aus.`;
+        } else {
+          messageEl.textContent = (companyStatus ? `Unternehmensstatus: ${companyStatus}. ` : "") +
+            "Boniforce hat für diesen Bericht keinen Boniscore geliefert.";
+        }
         phaseEl.textContent = "Ergebnis bereit";
         elapsedEl.textContent = formatElapsed();
         progressShell.setAttribute("aria-valuenow", "100");
         progressShell.setAttribute("aria-label", "Boniscore-Bericht abgeschlossen");
         setStep(2);
-        el("score").textContent = report.score === null || report.score === undefined ? "—" : String(report.score);
+        el("scale").hidden = !hasScore;
+        el("score").textContent = hasScore ? String(report.score) : "—";
         const result = String(report.credit_assessment_result || "").toUpperCase();
         el("decision").textContent = (report.score_details && report.score_details.label)
           || ({ APPROVE: "Freigabe empfohlen", REVIEW: "Manuelle Prüfung empfohlen", DECLINE: "Ablehnung empfohlen" })[result]
           || "Bericht abgeschlossen";
         const limit = report.credit_limit;
-        el("limit").textContent = limit === null || limit === undefined || limit === "" ? "" :
-          `Kreditlimit: ${Number.isFinite(Number(limit)) ? new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(Number(limit)) : String(limit)}`;
+        const currency = report.credit_limit_currency || report.currency || "Währung nicht geliefert";
+        el("limit").textContent = Number.isFinite(limit)
+          ? `Kreditlimit: ${new Intl.NumberFormat("de-DE").format(limit)} ${currency}` : "";
         el("note").textContent = "Die ausführliche Auswertung finden Sie im Chat.";
         retry.hidden = true;
         if (window.openai && typeof window.openai.sendFollowUpMessage === "function" && reportId) {

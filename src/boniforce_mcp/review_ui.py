@@ -1,5 +1,5 @@
 """Dependency-free MCP Apps dashboard for the complete credit evidence pack."""
-CREDIT_REVIEW_UI_URI = "ui://boniforce/credit-review-v1.html"
+CREDIT_REVIEW_UI_URI = "ui://boniforce/credit-review-v2.html"
 CREDIT_REVIEW_HTML = r'''<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Boniforce · Finanz- und Branchenanalyse</title>
@@ -54,7 +54,7 @@ CREDIT_REVIEW_HTML = r'''<!doctype html>
    $('company').textContent=review.company_name;
    $('subtitle').textContent=`Datenbasierter Prüfbericht · Erstellt am ${review.generated_on}`;
    $('summary').replaceChildren();$('summary').hidden=false;
-   for(const [label,value,detail] of [['Boniscore',numeric(report.score)?`${format(report.score)} / 100`:'Nicht geliefert',report.credit_assessment_result||'Assessment fehlt'],['Kreditlimit',numeric(report.credit_limit)?`${format(report.credit_limit)} ${report.credit_limit_currency||report.currency||''}`:'Nicht geliefert',report.credit_limit_currency||report.currency?'Originalwert aus Boniforce':'Währung nicht geliefert'],['Branchenprofil',numeric(current.composite_score)?`${format(current.composite_score)} / 100`:'Nicht verfügbar',current.branch_name_de||current.branch_key||'Zuordnung fehlt']]){const box=add($('summary'),'div');add(box,'div',label,'label');add(box,'div',value,'number');add(box,'small',detail);}
+   for(const [label,value,detail] of [['Boniscore',numeric(report.score)?`${format(report.score)} / 100`:'Nicht geliefert',[report.credit_assessment_result,review.score_note].filter(Boolean).join(' · ')||'Assessment fehlt'],['Kreditlimit',numeric(report.credit_limit)?`${format(report.credit_limit)} ${report.credit_limit_currency||report.currency||''}`:'Nicht geliefert',report.credit_limit_currency||report.currency?'Originalwert aus Boniforce':'Währung nicht geliefert'],['Branchenprofil · Deutschland',numeric(current.composite_score)?`${format(current.composite_score)} / 100`:'Nicht verfügbar',current.branch_name_de||current.branch_key||'Zuordnung fehlt']]){const box=add($('summary'),'div');add(box,'div',label,'label');add(box,'div',value,'number');add(box,'small',detail);}
    $('nav').replaceChildren();$('nav').hidden=false;$('panels').replaceChildren();
    const views={};
    for(const [key,label] of [['overview','Überblick'],['finance','Finanzen'],['sector','Branche'],['audit','Prüfbericht'],['evidence','Daten & Quellen']]){
@@ -74,7 +74,7 @@ CREDIT_REVIEW_HTML = r'''<!doctype html>
    add(views.finance,'h2','Gelieferte Finanzkennzahlen');
    if(array(review.ratios).length)table(views.finance,['Jahr','Kennzahl','Wert','Einheit','Quellscore'],review.ratios.map(r=>[r.year,r.name,format(r.value),r.unit||'Nicht geliefert',format(r.score)]));else empty(views.finance,'Keine Kennzahlenanalyse geliefert.');
    add(views.finance,'p','Währungen und Einheiten werden nicht umgerechnet. Fehlende oder widersprüchliche Werte werden nicht durch 0 ersetzt.','legend');
-   add(views.sector,'h2',current.branch_name_de||'Branchenumfeld');
+   add(views.sector,'h2',(current.branch_name_de||'Branchenumfeld')+' · Deutschland');
    const match=object(bundle.sector_match);table(views.sector,['Zuordnung','Beleg','Konfidenz'],[[match.status||'unavailable',match.evidence||'Nicht geliefert',match.confidence||'Nicht geliefert']]);
    table(views.sector,['Risikoklasse','Rang','Branchenkonfidenz','Datenstand'],[[current.risk_level,current.rank,current.confidence,current.fetched_at]]);
    const sectorGrid=add(views.sector,'div',undefined,'grid');array(review.sector_series).forEach(s=>chart(add(sectorGrid,'div',undefined,'box'),s));

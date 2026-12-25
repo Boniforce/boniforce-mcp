@@ -190,33 +190,24 @@ COMPANY_IDENTIFIER_FIELDS = (
     "register_court",
     "search_result_id",
     "session_id",
+    "national_id",
+    "country",
 )
 
 
-def _validate_company_identifier(values: dict[str, Any]) -> None:
-    if values.get("search_result_id"):
-        return
-    missing = [
-        field
-        for field in ("register_type", "register_number", "register_court")
-        if not values.get(field)
-    ]
-    if missing:
-        raise HTTPError(
-            400,
-            "Provide search_result_id or all register fields. Missing: "
-            + ", ".join(missing),
-        )
+def _international(request: Request) -> bool:
+    value = request.query_params.get("international", "false").lower()
+    if value not in {"true", "false"}:
+        raise HTTPError(400, "international must be true or false.")
+    return value == "true"
 
 
-def _company_query_params(request: Request) -> dict[str, str]:
-    params = {
-        field: request.query_params[field]
-        for field in COMPANY_IDENTIFIER_FIELDS
-        if request.query_params.get(field) is not None
+def _company_query_params(request: Request) -> dict[str, Any]:
+    return {
+        "international": _international(request),
+        **{key: request.query_params[key] for key in COMPANY_IDENTIFIER_FIELDS
+           if key in request.query_params},
     }
-    _validate_company_identifier(params)
-    return params
 
 
 # ---------------- job-status helpers (shared with MCP server.py) ----------------
@@ -278,7 +269,7 @@ def _job_progress_text(status: str, elapsed_seconds: int) -> tuple[str, str]:
 
 
 def annotate_job_outcome(
-    payload: Any, job_id: str | None, status_value: str | None
+    payload: Any, job_id: str | None, status_value: str | None, *, mcp: bool = False
 ) -> Any:
     """Mutate ``payload`` in place to add ``done`` and (when not done)
     ``next_action`` fields so the model knows whether to keep polling.
@@ -304,25 +295,30 @@ def annotate_job_outcome(
     payload["elapsed_seconds"] = elapsed_seconds
     payload["expected_duration_seconds"] = EXPECTED_REPORT_DURATION_SECONDS
     payload["poll_after_seconds"] = 0 if done else REPORT_STATUS_POLL_SECONDS
-    if status_str in ("completed", "finished"):
-        report_id = payload.get("report_id")
-        if isinstance(payload.get("report"), dict):
-            payload["next_action"] = (
-                "Show progress_message to the user. Read report.score for the Boniscore, then "
-                "report.credit_limit and report.credit_assessment_result."
-            )
-        elif report_id:
-            payload["next_action"] = (
-                f"Report completed. Call getReport with report_id={report_id} "
-                "now to fetch the Boniscore; the job status itself is not the "
-                "credit report."
-            )
+    if status_str in ("failed", "error"):
+        payload["next_action"] = "Explain the failure. Do not fetch a report or repeat the request."
+    elif done:
+        report = payload.get("report")
+        if isinstance(report, dict):
+            if report.get("score") is None:
+                payload["progress_message"] = "Report ready without a credit score."
+                payload["next_action"] = "Explain report.status and the unavailable score. Do not resubmit."
+            else:
+                payload["next_action"] = (
+                    "Read report.score for the Boniscore, then report.credit_limit "
+                    "and report.credit_assessment_result."
+                )
         else:
-            payload["next_action"] = (
-                "Report completed. Call getReport now with the report_id returned "
-                "by createReport to fetch the Boniscore."
-            )
-    elif not done:
+            tool = "get_report" if mcp else "getReport"
+            rid = payload.get("report_id") or "the ID returned at creation"
+            payload["next_action"] = f"Report completed. Call {tool} with report_id={rid}."
+    elif mcp:
+        payload["poll_after_seconds"] = 0
+        payload["next_action"] = (
+            f"Call get_job_status with job_id={jid} and wait_seconds=40 now. "
+            "After three pending polls, retain the job ID and explain the delay."
+        )
+    else:
         payload["next_action"] = (
             "Show progress_message to the user now. Then call getJobStatus again "
             f"with job_id={jid} and wait=30. Continue until done=true; expect about "
@@ -367,7 +363,9 @@ async def search_companies(request: Request) -> Response:
     if not query:
         return _err(400, "Missing required query parameter: query.")
     try:
-        data = await _client_holder().search_companies(token, query)
+        data = await _client_holder().search_companies(token, query, _international(request))
+    except HTTPError as exc:
+        return _err(exc.status, exc.message)
     except BoniforceError as exc:
         return _wrap_boniforce(exc)
     except Exception as exc:
@@ -415,19 +413,12 @@ async def create_report(request: Request) -> Response:
         body = await request.json()
     except Exception:
         return _err(400, "Body must be valid JSON.")
-    try:
-        _validate_company_identifier(body)
-    except HTTPError as e:
-        return _err(e.status, e.message)
+    if not isinstance(body, dict):
+        return _err(400, "Expected a JSON object.")
     try:
         data = await _client_holder().create_report(
-            token,
-            company_name=body.get("company_name"),
-            register_type=body.get("register_type"),
-            register_number=body.get("register_number"),
-            register_court=body.get("register_court"),
-            search_result_id=body.get("search_result_id"),
-            session_id=body.get("session_id"),
+            token, international=body.get("international", False),
+            **{key: body[key] for key in COMPANY_IDENTIFIER_FIELDS if key in body},
         )
     except BoniforceError as exc:
         return _wrap_boniforce(exc)
@@ -759,6 +750,16 @@ async def get_sectorbench_meta(request: Request) -> Response:
 
 # ---------------- OpenAPI spec ----------------
 
+def _international_parameter() -> dict[str, Any]:
+    return {
+        "in": "query",
+        "name": "international",
+        "required": False,
+        "schema": {"type": "boolean", "default": False},
+        "description": "Set true for non-German companies.",
+    }
+
+
 def _company_lookup_parameters() -> list[dict[str, Any]]:
     descriptions = {
         "company_name": "Company name; improves matching when register fields are used.",
@@ -766,6 +767,8 @@ def _company_lookup_parameters() -> list[dict[str, Any]]:
         "register_number": "German register number.",
         "register_court": "German register court.",
         "search_result_id": "Identifier returned by either company-search endpoint.",
+        "national_id": "National ID from an international search result.",
+        "country": "Top-level country name from search, e.g. Austria, not address.country.",
         "session_id": "Optional Boniforce session identifier.",
     }
     return [
@@ -777,7 +780,71 @@ def _company_lookup_parameters() -> list[dict[str, Any]]:
             "description": description,
         }
         for name, description in descriptions.items()
-    ]
+    ] + [_international_parameter()]
+
+
+def _report_request_schema() -> dict[str, Any]:
+    # The proxy treats explicit nulls like omitted fields.
+    def require_strings(*fields: str) -> dict[str, Any]:
+        return {
+            "required": list(fields),
+            "properties": {field: {"type": "string"} for field in fields},
+        }
+
+    register = ("register_type", "register_number", "register_court")
+    foreign = ("national_id", "country")
+    properties = {
+        key: {"type": ["string", "null"], "pattern": r"\S"}
+        for key in COMPANY_IDENTIFIER_FIELDS
+    }
+    properties["country"]["description"] = "Country name from search, e.g. Austria."
+    properties["international"] = {"type": "boolean", "default": False}
+    return {
+        "type": "object",
+        "properties": properties,
+        "anyOf": [
+            {
+                "properties": {
+                    "international": {"const": False},
+                    **{field: {"type": "null"} for field in foreign},
+                },
+                "anyOf": [
+                    require_strings("search_result_id"),
+                    require_strings("company_name", *register),
+                ],
+            },
+            {
+                "required": ["international"],
+                "properties": {
+                    "international": {"const": True},
+                    **{field: {"type": "null"} for field in register},
+                },
+                "anyOf": [require_strings("search_result_id"), require_strings(*foreign)],
+            },
+        ],
+    }
+
+
+def _json_response(schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "200": {
+            "description": "OK",
+            "content": {"application/json": {"schema": schema}},
+        }
+    }
+
+
+def _sector_collection(
+    field: str, item: str, **metadata: dict[str, Any]
+) -> dict[str, Any]:
+    return _json_response({
+        "type": "object",
+        "properties": {
+            **metadata,
+            field: {"type": "array", "items": {"$ref": f"#/components/schemas/{item}"}},
+        },
+        "required": [key for key in metadata if key != "wz_codes"] + [field],
+    })
 
 
 def _openapi_spec() -> dict[str, Any]:
@@ -786,30 +853,28 @@ def _openapi_spec() -> dict[str, Any]:
         "openapi": "3.1.0",
         "info": {
             "title": "Boniforce REST API (for ChatGPT Custom GPTs)",
-            "version": "1.1.0",
+            "version": "1.2.0",
             "description": (
                 "Per-user proxy for the Boniforce credit-data API. Authenticate "
                 "via OAuth 2.1 with the Boniforce MCP authorization server "
                 f"({iss}) — each end user pastes their own Boniforce API key "
                 "during the OAuth flow. After authorization the same JWT can "
                 "be used here as Bearer token.\n\n"
-                "**MANDATORY workflow for company questions:**\n"
-                "0. GET /api/v1/reports FIRST. If a completed report for the "
-                "company exists with created_at ≤30 days old, REUSE its "
-                "report_id (call /reports/{id} or /reports/{id}/financial_data). "
-                "Do NOT call POST /reports — that charges 75 credits and re-runs "
-                "a 30-120s computation that returns the same data.\n"
-                "1. Only if no fresh report exists: GET /api/v1/search (then "
-                "/search/advanced only if needed) → POST /api/v1/reports using "
-                "search_result_id without wait. Show progress_message immediately, "
-                "then poll GET /api/v1/jobs/{id}/status?wait=30 and show each new "
-                "progress_message before polling again. Typical duration is 120s; "
-                "allow up to 6 polls/180s. "
-                "When done=true, read the Boniscore from report.score. If report "
-                "is absent, immediately call GET /api/v1/reports/{report_id}; a "
-                "completed job status alone is not the credit report.\n"
-                "Follow-up questions about a company you already have a report_id "
-                "for: ALWAYS reuse that report_id, never POST /reports again."
+                "Reuse a known report_id. Otherwise call listReports first and verify "
+                "identity and age (up to 30 days) with getReport for free. List status "
+                "describes the company. Only getJobStatus tracks processing.\n"
+                "Before any paid call, disclose the cost and get confirmation. If the "
+                "outcome is uncertain, check existing reports and jobs before retrying.\n"
+                "If needed, use searchCompanies (1 credit), setting international=true "
+                "for non-German companies. Verify the match and retain that flag. "
+                "Prefer search_result_id. Advanced search is German only (5 credits).\n"
+                "Creating a new report charges 75 credits. Omit wait on createReport. "
+                "Show each progress_message and poll getJobStatus with wait=30 "
+                "until done=true (up to six polls). Stop on failed/error. On "
+                "completed/finished use report or fetch it with getReport. If score "
+                "is null or absent, explain the company status and unavailable score. "
+                "Reuse the report for follow-ups. Label Sectorbench data as German "
+                "benchmarks and ask for the sector if unclear."
             ),
         },
         "servers": [{"url": iss}],
@@ -827,6 +892,20 @@ def _openapi_spec() -> dict[str, Any]:
                 }
             },
             "schemas": {
+                "CompanySearchAddress": {
+                    "type": "object",
+                    "properties": {
+                        "city": {"type": ["string", "null"]},
+                        "country": {
+                            "type": ["string", "null"],
+                            "description": "Two-letter country code.",
+                        },
+                        "formatted_value": {"type": ["string", "null"]},
+                        "postal_code": {"type": ["string", "null"]},
+                        "street": {"type": ["string", "null"]},
+                        "extra": {"type": ["string", "null"]},
+                    },
+                },
                 "Company": {
                     "type": "object",
                     "properties": {
@@ -836,6 +915,17 @@ def _openapi_spec() -> dict[str, Any]:
                         "register_number": {"type": ["string", "null"]},
                         "register_court": {"type": ["string", "null"]},
                         "search_result_id": {"type": ["string", "null"]},
+                        "national_id": {"type": ["string", "null"]},
+                        "country": {
+                            "type": ["string", "null"],
+                            "description": "Country name for international requests.",
+                        },
+                        "address": {
+                            "oneOf": [
+                                {"$ref": "#/components/schemas/CompanySearchAddress"},
+                                {"type": "null"},
+                            ],
+                        },
                         "registered_office": {
                             "type": ["string", "null"],
                             "description": (
@@ -935,7 +1025,10 @@ def _openapi_spec() -> dict[str, Any]:
                         "name": {"type": "string"},
                         "report_id": {"type": "string"},
                         "version": {"type": "number", "default": 1.0},
-                        "status": {"type": ["string", "null"]},
+                        "status": {
+                            "type": ["string", "null"],
+                            "description": "Company status, independent of job status.",
+                        },
                         "created_at": {"type": "string", "format": "date-time"},
                     },
                     "required": ["name", "report_id"],
@@ -998,7 +1091,7 @@ def _openapi_spec() -> dict[str, Any]:
                         "report_id": {"type": "string"},
                         "status": {
                             "type": "string",
-                            "description": "queued | running | completed | failed",
+                            "description": "queued | processing | running | completed | finished | failed | error",
                         },
                         "done": {
                             "type": "boolean",
@@ -1012,9 +1105,8 @@ def _openapi_spec() -> dict[str, Any]:
                         "next_action": {
                             "type": "string",
                             "description": (
-                                "Required follow-up for the model: keep polling "
-                                "when done=false; when completed, read report.score "
-                                "or call getReport if report is absent."
+                                "Poll while done=false. Stop on failed/error. On success "
+                                "use report or call getReport if absent."
                             ),
                         },
                         "progress_stage": {
@@ -1063,7 +1155,12 @@ def _openapi_spec() -> dict[str, Any]:
                                 {"type": "null"},
                             ],
                         },
-                        "error_message": {"type": "string", "nullable": True},
+                        "register_type": {"type": ["string", "null"]},
+                        "register_number": {"type": ["string", "null"]},
+                        "register_court": {"type": ["string", "null"]},
+                        "created_at": {"type": ["string", "null"], "format": "date-time"},
+                        "updated_at": {"type": ["string", "null"], "format": "date-time"},
+                        "error_message": {"type": ["string", "null"]},
                     },
                 },
                 "Error": {
@@ -1078,109 +1175,110 @@ def _openapi_spec() -> dict[str, Any]:
                     ),
                     "properties": {
                         "jahr": {"type": "integer", "description": "Fiscal year (YYYY)."},
-                        "jahresueberschuss": {"type": "number", "nullable": True},
-                        "eigenkapital": {"type": "number", "nullable": True},
-                        "verbindlichkeiten": {"type": "number", "nullable": True},
-                        "umlaufvermoegen": {"type": "number", "nullable": True},
-                        "bilanzsumme": {"type": "number", "nullable": True},
-                        "forderungen": {"type": "number", "nullable": True},
-                        "liquide_mittel": {"type": "number", "nullable": True},
+                        "umsatzerloese": {"type": ["number", "null"]},
+                        "jahresueberschuss": {"type": ["number", "null"]},
+                        "eigenkapital": {"type": ["number", "null"]},
+                        "verbindlichkeiten": {"type": ["number", "null"]},
+                        "umlaufvermoegen": {"type": ["number", "null"]},
+                        "bilanzsumme": {"type": ["number", "null"]},
+                        "forderungen": {"type": ["number", "null"]},
+                        "liquide_mittel": {"type": ["number", "null"]},
                     },
                     "required": ["jahr"],
                 },
                 "AktivaAnlagevermoegenDetails": {
                     "type": "object",
                     "properties": {
-                        "sachanlagen": {"type": "number", "nullable": True},
-                        "immaterielle_vermoegensgegenstaende": {"type": "number", "nullable": True},
-                        "finanzanlagen": {"type": "number", "nullable": True},
+                        "sachanlagen": {"type": ["number", "null"]},
+                        "immaterielle_vermoegensgegenstaende": {"type": ["number", "null"]},
+                        "finanzanlagen": {"type": ["number", "null"]},
                     },
                 },
                 "AktivaUmlaufvermoegenDetails": {
                     "type": "object",
                     "properties": {
-                        "vorraete": {"type": "number", "nullable": True},
-                        "forderungen": {"type": "number", "nullable": True},
-                        "kassenbestand_kreditinstitut": {"type": "number", "nullable": True},
+                        "vorraete": {"type": ["number", "null"]},
+                        "forderungen": {"type": ["number", "null"]},
+                        "kassenbestand_kreditinstitut": {"type": ["number", "null"]},
                     },
                 },
                 "AktivaVorraeteDetails": {
                     "type": "object",
                     "properties": {
-                        "fertige_erzeugnisse_waren": {"type": "number", "nullable": True},
-                        "geleistete_anzahlungen": {"type": "number", "nullable": True},
-                        "roh_hilfs_betriebsstoffe": {"type": "number", "nullable": True},
-                        "unfertige_erzeugnisse": {"type": "number", "nullable": True},
+                        "fertige_erzeugnisse_waren": {"type": ["number", "null"]},
+                        "geleistete_anzahlungen": {"type": ["number", "null"]},
+                        "roh_hilfs_betriebsstoffe": {"type": ["number", "null"]},
+                        "unfertige_erzeugnisse": {"type": ["number", "null"]},
                     },
                 },
                 "Aktiva": {
                     "type": "object",
                     "description": "Full assets side of the balance sheet.",
                     "properties": {
-                        "anlagevermoegen": {"type": "number", "nullable": True},
+                        "anlagevermoegen": {"type": ["number", "null"]},
                         "anlagevermoegen_details": {
                             "$ref": "#/components/schemas/AktivaAnlagevermoegenDetails"
                         },
-                        "umlaufvermoegen": {"type": "number", "nullable": True},
+                        "umlaufvermoegen": {"type": ["number", "null"]},
                         "umlaufvermoegen_details": {
                             "$ref": "#/components/schemas/AktivaUmlaufvermoegenDetails"
                         },
-                        "vorraete": {"type": "number", "nullable": True},
+                        "vorraete": {"type": ["number", "null"]},
                         "vorraete_details": {
                             "$ref": "#/components/schemas/AktivaVorraeteDetails"
                         },
-                        "bilanzsumme": {"type": "number", "nullable": True},
+                        "bilanzsumme": {"type": ["number", "null"]},
                     },
                 },
                 "PassivaEigenkapitalDetails": {
                     "type": "object",
                     "properties": {
-                        "gezeichnetes_kapital": {"type": "number", "nullable": True},
-                        "gewinnvortrag": {"type": "number", "nullable": True},
-                        "verlustvortrag": {"type": "number", "nullable": True},
-                        "jahresueberschuss": {"type": "number", "nullable": True},
-                        "jahresfehlbetrag": {"type": "number", "nullable": True},
-                        "nicht_gedeckter_fehlbetrag": {"type": "number", "nullable": True},
+                        "gezeichnetes_kapital": {"type": ["number", "null"]},
+                        "gewinnvortrag": {"type": ["number", "null"]},
+                        "verlustvortrag": {"type": ["number", "null"]},
+                        "jahresueberschuss": {"type": ["number", "null"]},
+                        "jahresfehlbetrag": {"type": ["number", "null"]},
+                        "nicht_gedeckter_fehlbetrag": {"type": ["number", "null"]},
                     },
                 },
                 "PassivaRueckstellungenDetails": {
                     "type": "object",
                     "properties": {
-                        "steuerrueckstellungen": {"type": "number", "nullable": True},
-                        "sonstige_rueckstellungen": {"type": "number", "nullable": True},
-                        "pensionsrueckstellungen": {"type": "number", "nullable": True},
+                        "steuerrueckstellungen": {"type": ["number", "null"]},
+                        "sonstige_rueckstellungen": {"type": ["number", "null"]},
+                        "pensionsrueckstellungen": {"type": ["number", "null"]},
                     },
                 },
                 "PassivaVerbindlichkeitenDetails": {
                     "type": "object",
                     "properties": {
-                        "lieferungen_leistungen": {"type": "number", "nullable": True},
-                        "gegenueber_gesellschaftern": {"type": "number", "nullable": True},
-                        "gegenueber_kreditinstituten": {"type": "number", "nullable": True},
-                        "gegen_verbundene_unternehmen": {"type": "number", "nullable": True},
-                        "sonstige": {"type": "number", "nullable": True},
-                        "anleihen": {"type": "number", "nullable": True},
-                        "restlaufzeit_bis_1_jahr": {"type": "number", "nullable": True},
-                        "restlaufzeit_mehr_als_1_jahr": {"type": "number", "nullable": True},
+                        "lieferungen_leistungen": {"type": ["number", "null"]},
+                        "gegenueber_gesellschaftern": {"type": ["number", "null"]},
+                        "gegenueber_kreditinstituten": {"type": ["number", "null"]},
+                        "gegen_verbundene_unternehmen": {"type": ["number", "null"]},
+                        "sonstige": {"type": ["number", "null"]},
+                        "anleihen": {"type": ["number", "null"]},
+                        "restlaufzeit_bis_1_jahr": {"type": ["number", "null"]},
+                        "restlaufzeit_mehr_als_1_jahr": {"type": ["number", "null"]},
                     },
                 },
                 "Passiva": {
                     "type": "object",
                     "description": "Full liabilities + equity side of the balance sheet.",
                     "properties": {
-                        "eigenkapital": {"type": "number", "nullable": True},
+                        "eigenkapital": {"type": ["number", "null"]},
                         "eigenkapital_details": {
                             "$ref": "#/components/schemas/PassivaEigenkapitalDetails"
                         },
-                        "rueckstellungen": {"type": "number", "nullable": True},
+                        "rueckstellungen": {"type": ["number", "null"]},
                         "rueckstellungen_details": {
                             "$ref": "#/components/schemas/PassivaRueckstellungenDetails"
                         },
-                        "verbindlichkeiten": {"type": "number", "nullable": True},
+                        "verbindlichkeiten": {"type": ["number", "null"]},
                         "verbindlichkeiten_details": {
                             "$ref": "#/components/schemas/PassivaVerbindlichkeitenDetails"
                         },
-                        "bilanzsumme": {"type": "number", "nullable": True},
+                        "bilanzsumme": {"type": ["number", "null"]},
                     },
                 },
                 "FinancialReport": {
@@ -1228,14 +1326,12 @@ def _openapi_spec() -> dict[str, Any]:
                             "items": {"$ref": "#/components/schemas/FinancialFeaturesYear"},
                         },
                         "financial_reports": {
-                            "type": "array",
-                            "nullable": True,
+                            "type": ["array", "null"],
                             "items": {"$ref": "#/components/schemas/FinancialReport"},
                         },
                         "created_at": {
-                            "type": "string",
+                            "type": ["string", "null"],
                             "format": "date-time",
-                            "nullable": True,
                         },
                     },
                     "required": [
@@ -1488,7 +1584,7 @@ def _openapi_spec() -> dict[str, Any]:
                             "minimum": 0,
                             "maximum": 100,
                         },
-                        "rank_delta": {"type": "integer", "nullable": True},
+                        "rank_delta": {"type": ["integer", "null"]},
                         "fetch_run_id": {"type": "integer"},
                         "fetched_at": {"type": "string", "format": "date-time"},
                         "weight_profile": {
@@ -1538,7 +1634,7 @@ def _openapi_spec() -> dict[str, Any]:
                         "description_en": {"type": "string"},
                         "unit": {"type": "string"},
                         "higher_is_better": {"type": "boolean"},
-                        "publication_lag_months": {"type": "integer", "nullable": True},
+                        "publication_lag_months": {"type": ["integer", "null"]},
                     },
                     "required": [
                         "indicator_key",
@@ -1555,9 +1651,8 @@ def _openapi_spec() -> dict[str, Any]:
                         "reference_period_inferred": {"type": "boolean"},
                         "fetched_at": {"type": "string", "format": "date-time"},
                         "value": {
-                            "type": "number",
+                            "type": ["number", "null"],
                             "format": "float",
-                            "nullable": True,
                         },
                     },
                     "required": [
@@ -1668,7 +1763,8 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/search": {
                 "get": {
                     "operationId": "searchCompanies",
-                    "summary": "Search the Boniforce database for German companies by name.",
+                    "x-openai-isConsequential": True,
+                    "summary": "Search German or international companies by name (1 credit).",
                     "parameters": [
                         {
                             "in": "query",
@@ -1676,7 +1772,8 @@ def _openapi_spec() -> dict[str, Any]:
                             "required": True,
                             "schema": {"type": "string"},
                             "description": "Company name or partial name.",
-                        }
+                        },
+                        _international_parameter(),
                     ],
                     "responses": {
                         "200": {
@@ -1696,9 +1793,10 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/search/advanced": {
                 "get": {
                     "operationId": "searchCompaniesAdvanced",
+                    "x-openai-isConsequential": True,
                     "summary": "Fallback search using broader company-name matching.",
                     "description": (
-                        "Use only when normal search returns no suitable result. "
+                        "German companies only. Use if normal search finds no match. "
                         "Costs 5 credits and includes registered_office for disambiguation."
                     ),
                     "parameters": [
@@ -1751,12 +1849,13 @@ def _openapi_spec() -> dict[str, Any]:
                 },
                 "post": {
                     "operationId": "createReport",
-                    "x-openai-isConsequential": False,
+                    "x-openai-isConsequential": True,
                     "summary": "Start Boniscore report and return text progress immediately.",
                     "description": (
                         "Costs 75 credits. Omit wait so progress_message appears immediately. "
-                        "Show that message, then call getJobStatus with wait=30 until done=true "
-                        "(typically 4 polls/120s; up to 6/180s). Read report.score when ready."
+                        "Prefer search_result_id. Otherwise provide company_name and all German "
+                        "register fields, or international=true with national_id and country. "
+                        "Show updates and poll getJobStatus with wait=30."
                     ),
                     "parameters": [
                         {
@@ -1778,19 +1877,7 @@ def _openapi_spec() -> dict[str, Any]:
                         "required": True,
                         "content": {
                             "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "company_name": {"type": ["string", "null"]},
-                                        "register_type": {"type": ["string", "null"]},
-                                        "register_number": {"type": ["string", "null"]},
-                                        "register_court": {"type": ["string", "null"]},
-                                        "search_result_id": {
-                                            "type": ["string", "null"]
-                                        },
-                                        "session_id": {"type": ["string", "null"]},
-                                    },
-                                }
+                                "schema": _report_request_schema()
                             }
                         },
                     },
@@ -1815,9 +1902,12 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/financial_data": {
                 "get": {
                     "operationId": "getFinancialData",
+                    "x-openai-isConsequential": True,
                     "summary": "Fetch raw financial statements directly (25 credits).",
                     "description": (
-                        "Identify the company with search_result_id or all register fields."
+                        "Prefer search_result_id. Alternatives are all three German register "
+                        "fields (company_name optional) or international=true with national_id "
+                        "and country. Reuse an existing report for free when possible."
                     ),
                     "parameters": _company_lookup_parameters(),
                     "responses": {
@@ -1837,9 +1927,12 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/financial_data/analysis": {
                 "get": {
                     "operationId": "getFinancialAnalysis",
+                    "x-openai-isConsequential": True,
                     "summary": "Fetch financial score and ratio analysis (50 credits).",
                     "description": (
-                        "Identify the company with search_result_id or all register fields."
+                        "Prefer search_result_id. Alternatives are all three German register "
+                        "fields (company_name optional) or international=true with national_id "
+                        "and country. Reuse an existing report for free when possible."
                     ),
                     "parameters": _company_lookup_parameters(),
                     "responses": {
@@ -1887,7 +1980,7 @@ def _openapi_spec() -> dict[str, Any]:
                     "description": (
                         "Use wait=30 until done=true. Show progress_message after each response "
                         "before polling again. Expect about 4 polls/120s; allow up to 6/180s. "
-                        "When complete, read report.score or call getReport if report is absent."
+                        "Stop on failed/error. On success, use report or call getReport if absent."
                     ),
                     "parameters": [
                         {
@@ -2010,6 +2103,7 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/company/{report_id}/shareholders": {
                 "get": {
                     "operationId": "getCompanyShareholders",
+                    "x-openai-isConsequential": True,
                     "summary": "Shareholders; cached free or 25 credits on refresh.",
                     "parameters": [
                         {
@@ -2036,6 +2130,7 @@ def _openapi_spec() -> dict[str, Any]:
             "/api/v1/company/{report_id}/holdings": {
                 "get": {
                     "operationId": "getCompanyHoldings",
+                    "x-openai-isConsequential": True,
                     "summary": "Holdings; cached free or 25 credits on refresh.",
                     "parameters": [
                         {
@@ -2070,34 +2165,23 @@ def _openapi_spec() -> dict[str, Any]:
                         "this to give the user industry context alongside a "
                         "company-level Boniscore."
                     ),
-                    "responses": {
-                        "200": {
-                            "description": "OK",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "fetch_run_id": {"type": "integer"},
-                                            "fetched_at": {"type": "string", "format": "date-time"},
-                                            "weight_profile": {"type": "string"},
-                                            "scores": {
-                                                "type": "array",
-                                                "items": {"$ref": "#/components/schemas/BranchScore"},
-                                            },
-                                        },
-                                    }
-                                }
-                            },
-                        }
-                    },
+                    "responses": _sector_collection(
+                        "scores", "BranchScore",
+                        fetch_run_id={"type": "integer"},
+                        fetched_at={"type": "string", "format": "date-time"},
+                        weight_profile={"type": "string", "enum": ["bank", "default", "equal"]},
+                    ),
                 }
             },
             "/api/v1/branches/ranking": {
                 "get": {
                     "operationId": "getBranchRanking",
                     "summary": "Cross-sector ranking sorted by rank.",
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _sector_collection(
+                        "ranking", "BranchScore",
+                        fetch_run_id={"type": "integer"},
+                        fetched_at={"type": "string", "format": "date-time"},
+                    ),
                 }
             },
             "/api/v1/branches/{branch_key}": {
@@ -2147,7 +2231,9 @@ def _openapi_spec() -> dict[str, Any]:
                             },
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _sector_collection(
+                        "points", "BranchScoreHistoryPoint", branch_key={"type": "string"},
+                    ),
                 }
             },
             "/api/v1/branches/{branch_key}/news": {
@@ -2202,7 +2288,12 @@ def _openapi_spec() -> dict[str, Any]:
                             },
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _sector_collection(
+                        "points", "InsolvencyHistoryPoint",
+                        branch_key={"type": "string"},
+                        source={"type": "string"},
+                        wz_codes={"type": "array", "items": {"type": "string"}},
+                    ),
                 }
             },
             "/api/v1/branches/{branch_key}/indicators/{indicator_key}/history": {
@@ -2235,21 +2326,29 @@ def _openapi_spec() -> dict[str, Any]:
                             },
                         },
                     ],
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _sector_collection(
+                        "points", "IndicatorHistoryPoint",
+                        branch_key={"type": "string"},
+                        indicator_key={"type": "string"},
+                        unit={"type": "string"},
+                        higher_is_better={"type": "boolean"},
+                    ),
                 }
             },
             "/api/v1/indicators": {
                 "get": {
                     "operationId": "listIndicators",
                     "summary": "Catalog of available sector indicators with metadata.",
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _sector_collection("indicators", "IndicatorCatalogEntry"),
                 }
             },
             "/api/v1/sectorbench/meta": {
                 "get": {
                     "operationId": "getSectorbenchMeta",
                     "summary": "Sectorbench API + data freshness metadata.",
-                    "responses": {"200": {"description": "OK"}},
+                    "responses": _json_response({
+                        "$ref": "#/components/schemas/SectorbenchMeta"
+                    }),
                 }
             },
         },

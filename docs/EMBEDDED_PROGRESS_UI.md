@@ -20,7 +20,7 @@ Sources: [OpenAI MCP Apps UI](https://developers.openai.com/plugins/build/chatgp
 
 ## What changed
 
-- `ui://boniforce/boniscore-progress-v2.html` replaces the old cache key.
+- `ui://boniforce/boniscore-progress-v3.html` replaces the old cache key.
 - The view sends `ui/initialize` with `appInfo`, capabilities, and protocol
   version, then acknowledges with `ui/notifications/initialized`. Hosts can
   now deliver tool inputs and results through the standard bridge.
@@ -28,7 +28,9 @@ Sources: [OpenAI MCP Apps UI](https://developers.openai.com/plugins/build/chatgp
   follows host theme changes and reduced-motion settings.
 - A moving activity bar, elapsed time, and three steps show queued, processing,
   and ready states. No percentage or detailed processing phase is inferred
-  from elapsed time. Only a finished report produces the completed result.
+  from elapsed time. A failed job stops polling. A finished report may lack
+  a score or limit. The card displays the company status and identifies
+  unavailable values without treating them as zero.
 - The view uses standard `tools/call`, with `window.openai.callTool` as a
   compatibility fallback. It accepts structured content and JSON text blocks.
 - After three consecutive status failures, automatic polling pauses and a
@@ -45,7 +47,7 @@ Sources: [OpenAI MCP Apps UI](https://developers.openai.com/plugins/build/chatgp
 2. Refresh the Boniforce MCP connection's tool/resource metadata using the
    controls available in the host, then start a new chat. Verify that
    `create_report._meta.ui.resourceUri` and `openai/outputTemplate` both
-   reference `ui://boniforce/boniscore-progress-v2.html`.
+   reference `ui://boniforce/boniscore-progress-v3.html`.
 3. Select the Boniforce MCP app in that chat. Do not use the separate
    Boniforce Custom GPT Actions conversation for this UI acceptance test.
 4. First use a free existing-report lookup to confirm authentication.

@@ -1,7 +1,7 @@
 # Financial charts and comprehensive company/branch review
 
 `get_credit_intelligence` now links to the self-contained MCP Apps resource
-`ui://boniforce/credit-review-v1.html`. It returns the original evidence pack
+`ui://boniforce/credit-review-v2.html`. It returns the original evidence pack
 plus a `review` object with normalized chart series, deterministic findings,
 source paths, coverage and limitations. There is no additional model API or
 new credit-scoring formula.
@@ -10,7 +10,7 @@ new credit-scoring formula.
 
 - **Overview:** original company score, credit limit with supplied currency,
   separate branch score, qualitative relationship and evidence coverage.
-- **Finances:** selectable profit/loss, equity, liabilities, current assets,
+- **Finances:** selectable revenue, profit/loss, equity, liabilities, current assets,
   balance-sheet total, receivables, cash and derived equity-ratio charts.
   Each has exact dates/years, units and an expandable values/source table.
   Original financial ratios and their scores are preserved separately.
@@ -25,6 +25,9 @@ new credit-scoring formula.
   payloads. Error statuses are shown without displaying upstream error bodies.
 
 A full review uses `get_credit_intelligence(report_id, include_news=True)` once.
+Supply `branch_key` for an explicit German comparison if industry data is
+missing or another comparison is requested. For a foreign company, identify
+the benchmark as German and explain this limitation.
 A quick check retains `include_news=False`. The skill directs a full review to
 consider all returned layers and separates facts, calculations, interpretation
 and proposed monitoring. Optional ownership refreshes remain subject to their
@@ -35,8 +38,9 @@ existing authorization/credit rules; no additional paid calls were added.
 The review uses the latest two comparable financial years for recent change;
 charts retain the full returned series. It does not assume a continuous series,
 convert currencies, fill gaps with zero, turn case counts into failure rates,
-or reinterpret numeric assessment codes without definitions. Units omitted by
-sources remain explicitly unknown. Conflicting values are excluded from trend
+or reinterpret numeric assessment codes without definitions. Flat annual Boniforce amounts, including revenue (`umsatzerloese`),
+use the documented EUR default. Explicit source currency and scale take
+precedence. Other unknown units remain unknown. Conflicting values are excluded from trend
 calculations; identical values in an analysis response without repeated unit
 metadata do not invalidate the primary statement.
 
@@ -60,7 +64,7 @@ trends and the full source detail.
 
 - Run `.venv/bin/pytest -q` for normalization, edge cases, MCP metadata and
   aggregate calls, outage behavior and existing regression checks.
-- `python scripts/build_plugin.py` builds plugin and skill release 0.5.0.
+- `python scripts/build_plugin.py` builds plugin and skill release 0.6.0.
 - Generate a local UI simulation with
   `.venv/bin/python scripts/preview_credit_review.py /tmp/boniforce-ui-preview/review.html`.
   Serve that directory on loopback and open `/review.html`. The fixture is

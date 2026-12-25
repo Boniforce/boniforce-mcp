@@ -6,7 +6,7 @@ Assign the SectorBench branch with the strongest available evidence:
 
 1. **Verified:** an explicit WZ code in `primary_industry_code`, `industry_codes`, `wz_code`, or an equivalent field maps to a covered branch.
 2. **Inferred:** no WZ code exists, but a returned business purpose or explicit industry label clearly matches one branch. Name the evidence and use low or medium confidence.
-3. **Unavailable:** evidence is missing, ambiguous, or maps outside SectorBench coverage. Do not infer from the company name alone unless it contains an unmistakable regulated/activity term and the result is labeled low confidence.
+3. **Unavailable:** evidence is missing, ambiguous, or maps outside SectorBench coverage. Do not infer from the company name alone. An explicit user selection is a requested German comparison and does not verify the company’s industry.
 
 Normalize a code such as `WZ2025 62.20`, `WZ08-62`, or `C29` to its two-digit division before mapping. If multiple codes exist, prioritize the principal/primary code. If none is marked primary, use the code best supported by the returned business purpose and disclose that choice.
 

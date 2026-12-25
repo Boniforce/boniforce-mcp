@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-25
+
+### MCP 0.8.0, Actions 1.2.0 and plugin 0.6.0
+
+- Add opt-in international searches and company identifiers to reports and
+  direct financial lookups. Germany remains the default. Foreign results
+  and national-ID acceptance remain unverified in the sandbox.
+- Require the company name for German register-based report creation.
+- Verify recent reports by identity and date, distinguish company status
+  from job progress and handle failed jobs and missing scores explicitly.
+- Request confirmation for seven potentially paid Actions and avoid automatic
+  retries after an uncertain charge.
+- Document nullable responses, structured addresses, revenue and sector
+  payloads in OpenAPI 3.1. Use documented EUR for flat annual amounts and
+  preserve explicit source units. Label German comparisons for foreign firms.
+- Rebuild the desktop plugin and skills archives with SHA-256 checksums.
+
 ### Plugin 0.5.0 and embedded analysis — 2026-09-28
 - Add financial diagrams, ratio tables, industry score and insolvency histories,
   all supplied industry dimensions, news, evidence-linked findings and data gaps.
@@ -26,7 +43,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   explicit credit authorization, and improved company identity checks.
 - This package release does not deploy or change the hosted MCP server.
 
-### Server changes (not yet released)
+### Server changes
 - Configurable plain-text OpenAI domain verification endpoint and a restrictive
   CSP for the self-contained MCP progress card.
 - Declare OAuth scope metadata on every MCP tool and enforce the `mcp` scope.

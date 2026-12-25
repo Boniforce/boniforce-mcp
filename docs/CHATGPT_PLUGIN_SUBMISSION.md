@@ -1,20 +1,20 @@
 # Boniforce ChatGPT publication status
 
-Updated 28 September 2026. The packaging fix is ready for publication in the
+Updated 25 December 2026. The packaging fix is ready for publication in the
 source repository. A usable ChatGPT web ZIP and Free-account access remain
 blocked on the registered Boniforce app and its distribution permissions.
 
 ## What the packaging change provides
 
-The desktop v0.5.0 ZIP contains direct MCP declarations. In the inspected
-Free ChatGPT web account, that imported plugin displayed Desktop only.
+The desktop v0.6.0 ZIP retains the direct MCP declarations from v0.5.0. In the inspected
+Free ChatGPT web account, the imported v0.5.0 plugin displayed Desktop only.
 The app-linked build uses an existing registered Boniforce connection through
 `.app.json`, referenced in both manifests. It excludes both direct MCP files
 and the skill's direct MCP dependency configuration. The build validates ID
 syntax; it does not register the app, grant access or prove Free eligibility.
 
 See the [installation guide](CHATGPT_PLUGIN_INSTALL.md) for the build command.
-The desktop package and its checksum are unchanged by this fix.
+Building an app-linked ZIP leaves the desktop package and its checksum unchanged.
 
 ## Publisher steps still required
 

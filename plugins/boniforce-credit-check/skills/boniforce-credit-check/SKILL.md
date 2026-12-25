@@ -1,14 +1,14 @@
 ---
 name: boniforce-credit-check
 description: >-
-  Use Boniforce automatically for sophisticated German-company credit intelligence:
+  Use Boniforce for German and international company credit checks in Europe:
   Boniscore, creditworthiness, Bonität, credit limit, APPROVE/REVIEW/DECLINE
   assessment, financial and balance-sheet trends, company details, ownership,
   and SectorBench industry context. Trigger on requests to check, score, compare,
-  explain, or visualize a German company's risk, including phrases such as
+  explain, or visualize a company's risk, including phrases such as
   "Boniscore", "Boniforce", "Bonitätsprüfung", "check this German company",
   "can I extend credit", "financial health", or "compare it with its sector".
-  Do not use for private individuals, non-German companies, generic financial
+  Do not use for private individuals, generic financial
   education, or sector-only questions.
 ---
 
@@ -28,28 +28,30 @@ Use the Boniforce MCP tools to produce evidence-based, decision-ready company br
 
 ### 1. Reuse before spending
 
-- Reuse a `report_id` already established for the company in the conversation.
-- Otherwise call `list_reports` before searching or creating. Reuse it only when completed, no more than 30 days old, and confirmed to be the same legal entity using name plus available register/location fields. A name substring is not sufficient when multiple entities match; ask the user to disambiguate.
-- If no reusable report exists, call `search_companies`; use `search_companies_advanced` only if needed. Resolve ambiguous matches with legal name, city, register type, number, and court.
-- Do not spend 75 credits until the company is unambiguous.
+- For a follow-up, reuse the confirmed report in the conversation. For a current check, call `list_reports` before any paid lookup. Inspect recent candidates with free `get_report(report_id)` and, if needed, `get_company_details`. Check the creation date (up to 30 days old), legal name, country, address and available registration identifiers. Resolve ambiguity with the user. Never rely on a name substring alone.
+- List and report statuses such as `active`, `inactive` and `liquidation` describe the company. Only job status tracks processing. A missing score is no reason to order a replacement report.
+- If a lookup is needed, use `search_companies` (Germany by default). Only German searches can fall back to `search_companies_advanced`. For another European country, use `international=true` and verify the returned jurisdiction before proceeding. International coverage is experimental. For companies outside Europe, explain the search limitation and skip paid lookups. Stop on mismatched or uncertain identity. Never silently switch to Germany.
+- For `create_report`, `get_financial_data` and `get_financial_analysis`, prefer the confirmed `search_result_id`. Keep `international=true` for international results. Without a search ID, use the same result's `national_id` and top-level `country` name (e.g. Austria) with `international=true`. Never substitute the code in `address.country`. If unsupported, explain the limitation and stop.
+- For a German record without a search ID, supply `register_type`, `register_number` and `register_court`. Report creation also requires `company_name`. The two direct financial calls accept the three register fields alone.
+- Do not spend 75 credits until the company is unambiguous and the charge is authorized. For search-only or direct financial requests, stop after the requested lookup.
 
 ### 2. Complete the report
 
 - Immediately before calling `create_report`, send exactly one concise user-facing status update in the user's language. In German use: `Ich erstelle den aktuellen Bericht. Die Verarbeitung kann bis zu 120 Sekunden dauern.` Do not mention tools, workflow steps, polling, or internal processing. Do not send this notice when reusing an existing report.
 - During report generation, rely on the live MCP App progress card and the MCP server's localized progress notifications when the client renders them. Do not add assistant-authored polling updates or repeat the waiting notice. If the client does not render either, continue the polling workflow silently until the report completes or all allowed polls are exhausted.
 - Call `create_report` once using `search_result_id` when available and `wait_seconds=0`. This returns immediately so compatible clients can render the live progress card.
-- If `done=false`, call `get_job_status` with the same `job_id` and `wait_seconds=40`, up to three times in the same turn.
-- Use the inlined report when available; otherwise call `get_report` after completion. Never start a replacement report because polling is slow. If all three polls remain pending, state that processing is delayed and preserve the job ID for a later status check; do not claim completion.
+- While the job is pending (including `processing`), call `get_job_status` with the same `job_id` and `wait_seconds=40`, up to three times in the same turn.
+- On `failed`, stop and report the failure even if `done=true` or a report ID exists. Only on `completed` use the inlined report or fetch it with `get_report`. Never start a replacement report because polling is slow. If all three polls remain pending, state that processing is delayed and preserve the job ID for a later status check; do not claim completion.
 
 ### 3. Build the full evidence pack
 
-Once a `report_id` is available, call `get_credit_intelligence(report_id)` exactly once. This optimized tool retrieves the report, company details, financial statements, ratio analysis, and any exact WZ-matched SectorBench context concurrently.
+Once the report is ready and its identity confirmed, call `get_credit_intelligence(report_id)` exactly once. This optimized tool retrieves the report, company details, financial statements, ratio analysis, and any exact WZ-matched SectorBench context concurrently.
 
 - Do not call `get_report`, `get_company_details`, `get_report_financial_data`, or `get_report_financial_analysis` separately when the aggregate tool returned that layer.
 - Fall back to separate calls only if `get_credit_intelligence` is unavailable or its `errors` object marks a required layer unavailable.
 - Keep `include_news=false` for a quick check. For a full audit, comprehensive review, or sector briefing, set `include_news=true` in that same aggregate call. Use all returned news developments, watchlist items, publication windows and citations; distinguish a source's analysis from verified facts.
 
-A 404 from either financial tool means that an indexed Bundesanzeiger filing is unavailable. Continue with the Boniscore and clearly mark the missing layer.
+If financials return 404, mark that layer unavailable. Do not infer the reason or substitute a paid direct call.
 
 Do not call ownership tools by default. Call `get_company_shareholders` or `get_company_holdings` only on request and warn that an uncached refresh costs 25 credits. Use direct `get_financial_data` (25 credits) or `get_financial_analysis` (50 credits) only when the user explicitly wants financials without a full report.
 
@@ -57,8 +59,9 @@ Do not call ownership tools by default. Call `get_company_shareholders` or `get_
 
 Read [references/sector-context.md](references/sector-context.md) and follow its evidence hierarchy and WZ mapping.
 
+- When the user selects a sector, pass its `branch_key` in the same aggregate call and label it user-selected. SectorBench is a German benchmark. For international companies, state its geographic limitation and never treat a foreign classification as a German WZ code.
 - Prefer the aggregate tool's `sector_match`, which uses explicit WZ/industry codes from company details or the report.
-- Label the match as `verified`, `inferred`, or `unavailable`; always show the evidence and confidence.
+- Label an automatic match as `verified`, `inferred`, or `unavailable`; always show the evidence and confidence.
 - If `sector_match` is unavailable but the returned business purpose clearly supports one branch, infer it using the reference and retrieve only `get_branch`, `get_branch_history(months=12)`, and `get_branch_insolvency_history(months=12)` in one parallel batch.
 - Use `list_branch_indicators` plus selected indicator histories only when they explain a material company risk or the user asks for a deeper driver analysis.
 - If no defensible match exists, omit the sector section instead of guessing. Mention the absence only when the user explicitly requested a sector comparison.
@@ -76,7 +79,7 @@ Read [references/sector-context.md](references/sector-context.md) and follow its
 
 Read [references/output-format.md](references/output-format.md) and use the decision-brief template by default.
 
-- Lead with the decision, Boniscore, credit limit, sector score, and relationship in one compact summary.
+- If score or limit is null or absent, lead with company status, mark the missing field unavailable and give only a returned reason. Never infer a decision. Otherwise lead with the decision, Boniscore, credit limit, sector score, and relationship in one compact summary.
 - Show financial and sector time series with compact Unicode bars/sparklines derived only from actual values. Use a Mermaid diagram only when the client renders Mermaid and it clarifies the relationship.
 - Include exact fiscal years, currencies, units, report date, SectorBench `fetched_at`, match confidence, and missing-data caveats.
 - Use `n/a` for unavailable values. Do not convert missing data to zero.
@@ -90,7 +93,7 @@ Read [references/output-format.md](references/output-format.md) and use the deci
 
 For a full audit/review, follow [references/full-review.md](references/full-review.md). Write a complete evidence-backed narrative after the dashboard; do not stop at scores, charts, or generic strengths/risks. Consider every returned data layer, including individual report assessments, firmographics, filings, ratios, sector dimensions, insolvencies and cited news. Distinguish observations, calculated values, interpretation and open checks. A dashboard coverage count is not a confidence score. Never call this a certified audit or claim external-source completeness.
 
-- Use exact years, units and currencies. Never assume EUR or thousands when absent. Never turn a missing value into zero, or join incompatible units in a trend.
+- Use exact years, units and currencies. Use documented EUR for flat Boniforce annual amounts including revenue (`umsatzerloese`) unless explicitly overridden. Preserve source units and leave other unknown currencies or scales unspecified. Never turn a missing value into zero, or join incompatible units in a trend.
 - Compare the latest two available years and the wider trajectory; show absolute change, especially when profit crosses zero. Call a change year-on-year only when the years are consecutive.
 - Treat conflicting figures and older source dates as explicit limitations. Preserve loss signs. Do not interpret a ratio's numeric score without its returned definition/label.
 - Keep the Boniforce recommendation unchanged. Do not translate the branch score into a company default probability or infer a company percentile from the branch rank.
@@ -98,7 +101,8 @@ For a full audit/review, follow [references/full-review.md](references/full-revi
 
 ## Failure handling
 
+- Never automatically retry a paid request after a timeout or uncertain response. Explain that a charge may have occurred. For reports, check the existing job or reconcile via `list_reports` and free reads. Preserve known IDs and seek fresh authorization before any further paid attempt.
 - Authentication failure: ask the user to reconnect through OAuth; never request an API key in chat.
-- No company match: ask for legal name, register court, or register number.
+- No company match: ask for the country, legal name or registration details.
 - Insufficient credits: explain that the requested operation is unavailable with the current balance. Do not claim a report was or was not created unless the returned status establishes that fact; do not offer a purchase or upgrade flow.
 - Tool/server failure: report the unavailable layer plainly and never substitute invented data.

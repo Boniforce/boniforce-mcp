@@ -12,7 +12,7 @@ to [full-review.md](full-review.md); a score summary alone is insufficient.
 ```markdown
 # Credit Intelligence — [legal company name]
 
-> **[APPROVE / REVIEW / DECLINE]** · Boniscore **[score]/100** · Suggested limit **[€ amount]**<br>
+> **[APPROVE / REVIEW / DECLINE]** · Boniscore **[score]/100** · Suggested limit **[amount and currency]**<br>
 > Sector **[label]** · Sector score **[score]/100** · Rank **[rank]/10**
 
 ## Executive view
@@ -28,6 +28,7 @@ to [full-review.md](full-review.md); a score summary alone is insufficient.
 
 | Metric | [oldest FY] | [middle FY] | [latest FY] | Direction | Interpretation |
 |---|---:|---:|---:|---|---|
+| Revenue | ... | ... | ... | ... | ... |
 | Net income | ... | ... | ... | ↗/→/↘ | ... |
 | Equity | ... | ... | ... | ... | ... |
 | Liabilities | ... | ... | ... | ... | ... |
@@ -57,6 +58,7 @@ to [full-review.md](full-review.md); a score summary alone is insufficient.
 
 ## Visual rules
 
+- When a score is unavailable, show the company status and omit its bar, decision and relationship unless supplied. Label SectorBench comparisons as German.
 - Create a 10-segment score bar by rounding the actual 0–100 score to filled segments: `█` filled and `░` empty. Always print the number beside it.
 - Create a sparkline from an ordered numeric series using `▁▂▃▄▅▆▇█`. If fewer than two valid values exist, print `n/a`.
 - Show `↗`, `→`, or `↘` only after comparing actual first and last values. Include the numeric delta where meaningful.

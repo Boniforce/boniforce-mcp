@@ -29,3 +29,11 @@ def test_uncovered_service_division_is_not_forced_to_sector():
     from boniforce_mcp.server import _match_sectorbench_wz
 
     assert _match_sectorbench_wz({"wz_code": "70.22"}) is None
+
+
+def test_foreign_industry_classifications_do_not_trigger_german_comparisons():
+    from boniforce_mcp.server import _match_sectorbench_wz
+
+    assert _match_sectorbench_wz({"industry_codes": {"NACE": [{"code": "29.10"}]}}) is None
+    assert _match_sectorbench_wz({"primary_industry_code": {"system": "ÖNACE", "code": "62.20"}}) is None
+    assert _match_sectorbench_wz({"industry_code": "29.10"}) is None

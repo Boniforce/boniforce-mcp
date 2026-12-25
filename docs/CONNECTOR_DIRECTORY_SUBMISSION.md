@@ -18,7 +18,7 @@ Reference: https://claude.com/docs/connectors/building/submission
 | TLS termination | ✅ Caddy + Let's Encrypt |
 | Privacy policy URL exists | ⚠️ `boniforce.de/datenschutz` — needs MCP addendum |
 | **Origin-header validation** | ❌ |
-| **Tool annotations on all 22 tools** | ❌ |
+| **Tool annotations on all 23 tools** | Verify on deployment |
 | **Logo + favicon assets** | ❌ |
 | **Public docs URL (live by publish)** | ⚠️ only README on GitHub |
 | **Privacy-policy MCP coverage** | ⚠️ needs review |
@@ -84,53 +84,39 @@ must pass; allowlist starts permissive then tightened post-launch.
 
 **Why:** "Confirmed tool annotations" is a required submission field.
 
-**File:** `src/boniforce_mcp/server.py` — replace every `@mcp.tool` with
-annotated form.
+**File:** `src/boniforce_mcp/server.py` — verify the annotations on each tool.
 
 **Annotation matrix:**
 
 | Tool | title | readOnly | destructive | idempotent | openWorld |
 |---|---|---|---|---|---|
-| `search_companies` | "Search German companies" | T | F | T | T |
-| `search_companies_advanced` | "Advanced German company search" | T | F | T | T |
-| `list_reports` | "List previously generated reports" | T | F | T | F |
-| `create_report` | "Start a Boniscore report" | **F** | F | **F** | T |
-| `get_report` | "Fetch finished report" | T | F | T | F |
-| `get_job_status` | "Poll report job" | T | F | T | F |
-| `get_financial_data` | "Fetch financial statements directly" | **F** | F | **F** | T |
-| `get_financial_analysis` | "Analyze financial statements directly" | **F** | F | **F** | T |
-| `get_report_financial_data` | "Balance-sheet history" | T | F | T | F |
-| `get_report_financial_analysis` | "Per-year ratio analysis" | T | F | T | F |
-| `get_company_details` | "Company details and representatives" | T | F | T | F |
-| `get_company_shareholders` | "Company shareholders" | **F** | F | **F** | T |
-| `get_company_holdings` | "Company holdings" | **F** | F | **F** | T |
-| `list_branch_scores` | "List German sector scores" | T | F | T | T |
-| `get_branch_ranking` | "Rank sectors by health" | T | F | T | T |
-| `get_branch` | "Sector snapshot" | T | F | T | T |
-| `get_branch_history` | "Sector score history" | T | F | T | T |
-| `get_branch_news` | "Sector monthly briefing" | T | F | T | T |
-| `get_branch_insolvency_history` | "Sector insolvency series" | T | F | T | T |
-| `get_branch_indicator_history` | "Indicator series" | T | F | T | T |
-| `list_branch_indicators` | "List indicators" | T | F | T | T |
-| `get_sectorbench_meta` | "Sectorbench freshness meta" | T | F | T | T |
+| `search_companies` | Search German and European companies | F | T | F | T |
+| `search_companies_advanced` | Advanced German company search | F | T | F | T |
+| `list_reports` | List previously generated reports | T | F | T | F |
+| `create_report` | Start a Boniscore report | F | T | F | T |
+| `get_report` | Fetch finished Boniscore report | T | F | T | F |
+| `get_job_status` | Poll Boniscore job status | T | F | T | F |
+| `get_report_financial_data` | Balance-sheet history | T | F | T | F |
+| `get_report_financial_analysis` | Per-year financial ratio analysis | T | F | T | F |
+| `get_financial_data` | Fetch financial statements directly | F | T | F | T |
+| `get_financial_analysis` | Analyze financial statements directly | F | T | F | T |
+| `get_company_details` | Company details and representatives | T | F | T | F |
+| `get_company_shareholders` | Company shareholders | F | T | F | T |
+| `get_company_holdings` | Company holdings | F | T | F | T |
+| `get_credit_intelligence` | Complete company credit intelligence | T | F | T | T |
+| `list_branch_scores` | List German sector scores | T | F | T | T |
+| `get_branch_ranking` | Rank German sectors by health score | T | F | T | T |
+| `get_branch` | Sector snapshot | T | F | T | T |
+| `get_branch_history` | Sector score history | T | F | T | T |
+| `get_branch_news` | Sector monthly briefing | T | F | T | T |
+| `get_branch_insolvency_history` | Sector insolvency history | T | F | T | T |
+| `get_branch_indicator_history` | Sector indicator history | T | F | T | T |
+| `list_branch_indicators` | List sector indicators | T | F | T | T |
+| `get_sectorbench_meta` | Sectorbench data freshness | T | F | T | T |
 
-**Rationale for `create_report`:**
-- not read-only — kicks off a side-effectful Bundesanzeiger fetch job
-- not destructive — no data lost
-- not idempotent — repeated calls produce new report rows
-- openWorld true — calls external Boniforce API
-
-**Pattern:**
-```python
-@mcp.tool(annotations={
-    "title": "Search German companies",
-    "readOnlyHint": True,
-    "destructiveHint": False,
-    "idempotentHint": True,
-    "openWorldHint": True,
-})
-async def search_companies(query: str) -> Any: ...
-```
+Seven potentially charged operations carry the destructive hint because
+a charge may be irreversible. This includes both searches, report creation,
+direct financial lookups and ownership refreshes.
 
 **Acceptance:** `tools/list` response includes `annotations` on every
 tool. Verify with MCP Inspector.
@@ -163,7 +149,7 @@ inside the main Datenschutz page).
 
 1. **Data sent to Boniforce by the connector**
    - Company identifiers: name, register_type, register_number,
-     register_court
+     register_court, national_id, country
    - No chat content, no PII beyond the API key holder's identity
 2. **Data sent to Sectorbench**
    - branch_key (one of 10 enum values), indicator_key, month windows
@@ -226,9 +212,9 @@ submission date.
 | Use cases | (1) B2B sales credit screening (2) AR / credit-controller workflows (3) M&A and investment due diligence (4) Sector outlook briefings for German SMEs |
 | Auth type | OAuth 2.1 (PKCE S256, DCR) |
 | Transport | Streamable HTTP |
-| Read-only capabilities | 17 tools — listed |
-| Credit-spending capabilities | 5 tools — report, direct financial, ownership refreshes |
-| Tools list | 22 tools with annotations from B2 |
+| Read-only capabilities | 16 tools — listed |
+| Credit-spending capabilities | 7 tools — searches, report, direct financial, ownership refreshes |
+| Tools list | 23 tools with annotations from B2 |
 | Data handling | "Per-user OAuth token; Fernet at rest; sha256 user-id; no chat content stored" |
 | Third-party connections | `api.boniforce.de`, `sectorbench.theaiwhisperer.cloud` |
 | Category | Productivity (or Finance if available) |

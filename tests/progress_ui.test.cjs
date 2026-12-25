@@ -147,3 +147,27 @@ test('missing host produces a visible reconnect state rather than fake progress'
   assert.equal(h.el('retry').hidden, false);
   assert.equal(h.el('card').classList.contains('complete'), false);
 });
+
+for (const [status, label] of [['inactive', /inaktiv/i], ['liquidation', /Liquidation/], ['active', /aktiv/i]]) {
+  test(`completed ${status} report explains null and omitted scores`, async () => {
+    for (const fields of [{score: null, credit_assessment_result: null}, {}]) {
+      const h = harness(); await h.init();
+      h.result({ structuredContent: { ...queued, status: 'completed' } });
+      await h.reply(h.calls()[0], { structuredContent: { report_id: 'r1', status, ...fields } });
+      assert.equal(h.el('card').classList.contains('complete'), true);
+      assert.match(h.el('title').textContent, /kein Boniscore/i);
+      assert.match(h.el('message').textContent, label);
+      assert.equal(h.el('scale').hidden, true);
+      assert.equal(h.el('limit').textContent, '');
+    }
+  });
+}
+
+test('zero is a score and credit limits use only the supplied currency', async () => {
+  for (const currency of ['CHF', undefined]) {
+    const h = harness(); await h.init();
+    h.result({structuredContent: {status: 'completed', report: {...report, score: 0, credit_limit_currency: currency}}});
+    assert.equal(h.el('score').textContent, '0');
+    assert.match(h.el('limit').textContent, currency ? /CHF/ : /Währung nicht geliefert/);
+  }
+});

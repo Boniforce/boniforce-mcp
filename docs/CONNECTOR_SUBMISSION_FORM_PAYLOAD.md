@@ -25,7 +25,7 @@ out — Anthropic occasionally renames fields.
 ### Long description (paste verbatim)
 
 > The Boniforce MCP connector exposes Boniforce's German credit-data API
-> and the Sectorbench sector-intelligence dataset as 16 native MCP tools.
+> and the Sectorbench sector-intelligence dataset as 23 native MCP tools.
 > Claude can answer questions like *"What's Müller GmbH's Boniscore and
 > credit limit?"* or *"How is the German construction sector doing right
 > now?"* directly inside the chat — no tab-switching, no copy-paste.
@@ -72,8 +72,8 @@ Paste each line as a separate bullet:
 | **Protected resource metadata** | `https://mcp.boniforce.de/.well-known/oauth-protected-resource` |
 | **Transport** | `Streamable HTTP` (not SSE) |
 | **Origin-header validation** | ✅ enforced — only `claude.ai`, `chatgpt.com`, and the issuer origin pass |
-| **Read-only capabilities** | 17 tools (see Tools section) |
-| **Credit-spending capabilities** | 5 tools: report creation, two direct financial lookups, shareholders, and holdings |
+| **Read-only capabilities** | 16 tools (see Tools section) |
+| **Credit-spending capabilities** | 7 tools: two searches, report creation, two direct financial lookups, shareholders, and holdings |
 
 ---
 
@@ -83,19 +83,20 @@ If the form asks for a JSON or table dump, paste this table.
 
 | Tool | Title | readOnly | destructive | idempotent | openWorld |
 |---|---|---|---|---|---|
-| `search_companies` | Search German companies | T | F | T | T |
-| `search_companies_advanced` | Advanced German company search | T | F | T | T |
+| `search_companies` | Search German and European companies | F | T | F | T |
+| `search_companies_advanced` | Advanced German company search | F | T | F | T |
 | `list_reports` | List previously generated reports | T | F | T | F |
-| `create_report` | Start a Boniscore report | **F** | F | **F** | T |
+| `create_report` | Start a Boniscore report | F | T | F | T |
 | `get_report` | Fetch finished Boniscore report | T | F | T | F |
 | `get_job_status` | Poll Boniscore job status | T | F | T | F |
-| `get_financial_data` | Fetch financial statements directly | **F** | F | **F** | T |
-| `get_financial_analysis` | Analyze financial statements directly | **F** | F | **F** | T |
 | `get_report_financial_data` | Balance-sheet history | T | F | T | F |
 | `get_report_financial_analysis` | Per-year financial ratio analysis | T | F | T | F |
+| `get_financial_data` | Fetch financial statements directly | F | T | F | T |
+| `get_financial_analysis` | Analyze financial statements directly | F | T | F | T |
 | `get_company_details` | Company details and representatives | T | F | T | F |
-| `get_company_shareholders` | Company shareholders | **F** | F | **F** | T |
-| `get_company_holdings` | Company holdings | **F** | F | **F** | T |
+| `get_company_shareholders` | Company shareholders | F | T | F | T |
+| `get_company_holdings` | Company holdings | F | T | F | T |
+| `get_credit_intelligence` | Complete company credit intelligence | T | F | T | T |
 | `list_branch_scores` | List German sector scores | T | F | T | T |
 | `get_branch_ranking` | Rank German sectors by health score | T | F | T | T |
 | `get_branch` | Sector snapshot | T | F | T | T |
@@ -106,8 +107,8 @@ If the form asks for a JSON or table dump, paste this table.
 | `list_branch_indicators` | List sector indicators | T | F | T | T |
 | `get_sectorbench_meta` | Sectorbench data freshness | T | F | T | T |
 
-Note: five tools are marked non-read-only because they can spend credits or
-start background work. None are destructive. Shareholder and holdings calls
+Seven tools can spend credits and carry the destructive hint because
+the charge may be irreversible. Shareholder and holdings calls
 are free when served from their one-week cache, but cost 25 credits on refresh.
 
 ---
@@ -116,7 +117,7 @@ are free when served from their one-week cache, but cost 25 credits on refresh.
 
 | Field | Value |
 |---|---|
-| **Data the connector receives** | Structured tool arguments only (company name, register data, sector key, time windows). No chat content. |
+| **Data the connector receives** | Structured tool arguments only (company name, register data, country, national company ID, sector key, time windows). No chat content. |
 | **Data sent to third parties** | (a) `api.boniforce.de` — credit data, per-user API key; (b) `sectorbench.theaiwhisperer.cloud` — sector data, operator token (end-users anonymous). |
 | **Credential storage** | Fernet (AES-128-CBC + HMAC-SHA-256) at rest. Key in `BF_ENCRYPTION_KEY` env var, never logged. |
 | **User identifier** | `sha256(api_key)` — one-way hash. |
@@ -164,11 +165,11 @@ https://github.com/Caohung77/boniforce-mcp
 | JWKS endpoint | ✅ |
 | Origin validation on `/mcp` (evil → 403) | ✅ |
 | Host allowlist | ✅ |
-| Tool annotations on all 22 tools | ✅ |
+| Tool annotations on all 23 tools | ✅ |
 | Logo URL reachable + correct MIME | ✅ |
 | Favicon URL reachable + correct MIME | ✅ |
 | TLS via Let's Encrypt | ✅ |
-| v0.5.0 deployed at `mcp.boniforce.de` | ✅ |
+| v0.8.0 deployed at `mcp.boniforce.de` | Pending verification |
 
 ---
 

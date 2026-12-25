@@ -22,16 +22,17 @@ async def test_chatgpt_discovers_auth_costs_and_widget_csp():
         assert len(tools) == 23
         for tool in tools:
             assert tool.meta["securitySchemes"] == [{"type": "oauth2", "scopes": ["mcp"]}]
-            assert tool.annotations.readOnlyHint is (tool.name not in charged)
-            assert tool.annotations.destructiveHint is (tool.name in charged)
-            assert isinstance(tool.annotations.openWorldHint, bool)
+            annotations = tool.annotations.model_dump(by_alias=True)
+            assert annotations["readOnlyHint"] is (tool.name not in charged)
+            assert annotations["destructiveHint"] is (tool.name in charged)
+            assert isinstance(annotations["openWorldHint"], bool)
         resources = await client.list_resources()
         resource = next(r for r in resources if str(r.uri) == BONISCORE_PROGRESS_UI_URI)
         assert resource.meta["ui"]["csp"] == {
             "connectDomains": [], "resourceDomains": [], "frameDomains": [],
         }
         contents = await client.read_resource(BONISCORE_PROGRESS_UI_URI)
-        assert contents[0].mimeType == "text/html;profile=mcp-app"
+        assert contents[0].model_dump(by_alias=True)["mimeType"] == "text/html;profile=mcp-app"
         assert contents[0].meta["ui"]["csp"] == resource.meta["ui"]["csp"]
 
 

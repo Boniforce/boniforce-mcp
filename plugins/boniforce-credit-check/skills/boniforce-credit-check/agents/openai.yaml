@@ -1,7 +1,7 @@
 interface:
   display_name: "Boniforce Credit Intelligence"
   short_description: "Company, finance, and sector risk briefs"
-  default_prompt: "Use $boniforce-credit-check to assess this German company, relate it to its sector, and present a visual decision brief."
+  default_prompt: "Use $boniforce-credit-check to assess this company, relate it to its sector, and present a visual decision brief."
 
 dependencies:
   tools:

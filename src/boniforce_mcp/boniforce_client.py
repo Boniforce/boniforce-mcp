@@ -46,7 +46,10 @@ def _operation_name(method: str, path: str) -> str:
         return known
     patterns = (
         (r"^/v1/jobs/[^/]+/status$", "get_job_status"),
-        (r"^/v1/reports/[^/]+/financial_data/analysis$", "get_report_financial_analysis"),
+        (
+            r"^/v1/reports/[^/]+/financial_data/analysis$",
+            "get_report_financial_analysis",
+        ),
         (r"^/v1/reports/[^/]+/financial_data$", "get_report_financial_data"),
         (r"^/v1/reports/[^/]+$", "get_report"),
         (r"^/v1/company/[^/]+/details$", "get_company_details"),
@@ -59,6 +62,51 @@ def _operation_name(method: str, path: str) -> str:
     return "unknown"
 
 
+def _company_fields(*, report: bool, international: bool, **fields: str | None) -> dict:
+    """Validate a single identity before making a potentially charged request."""
+    if type(international) is not bool:
+        raise BoniforceError(400, {"error": "international must be a boolean."})
+    values = {}
+    for key, value in fields.items():
+        if value is not None:
+            if not isinstance(value, str) or not value.strip():
+                raise BoniforceError(
+                    400, {"error": f"{key} must be a non-empty string."}
+                )
+            values[key] = value.strip()
+    register = ("register_type", "register_number", "register_court")
+    if international:
+        if any(key in values for key in register):
+            raise BoniforceError(
+                400,
+                {"error": "International requests cannot use German register fields."},
+            )
+        values["international"] = True
+        required = ("national_id", "country")
+    else:
+        if "country" in values or "national_id" in values:
+            raise BoniforceError(
+                400, {"error": "Set international=true for national_id and country."}
+            )
+        required = (*register, "company_name") if report else register
+    if "search_result_id" not in values and not all(key in values for key in required):
+        raise BoniforceError(
+            400, {"error": "Provide search_result_id or " + ", ".join(required) + "."}
+        )
+    return values
+
+
+# Retry only reads that cannot consume credits, even on a cache miss.
+_FREE_READS = {
+    "list_reports",
+    "get_report",
+    "get_job_status",
+    "get_report_financial_data",
+    "get_report_financial_analysis",
+    "get_company_details",
+}
+
+
 class BoniforceClient:
     def __init__(self, client: httpx.AsyncClient | None = None):
         settings = get_settings()
@@ -69,7 +117,12 @@ class BoniforceClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    @retry(reraise=True, stop=stop_after_attempt(2), wait=wait_exponential(min=0.2, max=1.0), retry=_RETRYABLE)
+    @retry(
+        reraise=True,
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(min=0.2, max=1.0),
+        retry=_RETRYABLE,
+    )
     async def _request(self, method: str, path: str, token: str, **kwargs) -> Any:
         headers = kwargs.pop("headers", {})
         headers["Authorization"] = f"Bearer {token}"
@@ -78,7 +131,15 @@ class BoniforceClient:
         operation = _operation_name(method, path)
         try:
             resp = await self._client.request(method, path, headers=headers, **kwargs)
-        except Exception:
+        except httpx.TransportError as exc:
+            if operation not in _FREE_READS:
+                raise BoniforceError(
+                    502,
+                    {
+                        "error": "The request may have consumed credits. Do not retry automatically. "
+                        "Check existing reports before creating another report."
+                    },
+                ) from exc
             logger.exception(
                 "boniforce_upstream operation=%s duration_ms=%.1f",
                 operation,
@@ -109,8 +170,13 @@ class BoniforceClient:
     # an existing personal key through OAuth, and the upstream docs currently
     # describe programmatic key creation as unsupported.
 
-    async def search_companies(self, token: str, query: str) -> Any:
-        return await self._request("GET", "/v1/search", token, params={"query": query})
+    async def search_companies(
+        self, token: str, query: str, international: bool = False
+    ) -> Any:
+        params = {"query": query}
+        if international:
+            params["international"] = "true"
+        return await self._request("GET", "/v1/search", token, params=params)
 
     async def search_companies_advanced(self, token: str, query: str) -> Any:
         return await self._request(
@@ -129,20 +195,22 @@ class BoniforceClient:
         register_court: str | None = None,
         session_id: str | None = None,
         search_result_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
     ) -> Any:
-        body = {
-            key: value
-            for key, value in {
-                "company_name": company_name,
-                "register_type": register_type,
-                "register_number": register_number,
-                "register_court": register_court,
-                "search_result_id": search_result_id,
-            }.items()
-            if value is not None
-        }
-        if session_id is not None:
-            body["session_id"] = session_id
+        body = _company_fields(
+            report=True,
+            international=international,
+            company_name=company_name,
+            register_type=register_type,
+            register_number=register_number,
+            register_court=register_court,
+            session_id=session_id,
+            search_result_id=search_result_id,
+            national_id=national_id,
+            country=country,
+        )
         return await self._request("POST", "/v1/reports", token, json=body)
 
     async def get_report(self, token: str, report_id: str) -> Any:
@@ -188,20 +256,22 @@ class BoniforceClient:
         register_court: str | None = None,
         session_id: str | None = None,
         search_result_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
     ) -> Any:
-        params = {
-            key: value
-            for key, value in {
-                "company_name": company_name,
-                "register_type": register_type,
-                "register_number": register_number,
-                "register_court": register_court,
-                "search_result_id": search_result_id,
-            }.items()
-            if value is not None
-        }
-        if session_id is not None:
-            params["session_id"] = session_id
+        params = _company_fields(
+            report=False,
+            international=international,
+            company_name=company_name,
+            register_type=register_type,
+            register_number=register_number,
+            register_court=register_court,
+            session_id=session_id,
+            search_result_id=search_result_id,
+            national_id=national_id,
+            country=country,
+        )
         return await self._request("GET", "/v1/financial_data", token, params=params)
 
     async def get_financial_analysis(
@@ -213,20 +283,22 @@ class BoniforceClient:
         register_court: str | None = None,
         session_id: str | None = None,
         search_result_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
     ) -> Any:
-        params = {
-            key: value
-            for key, value in {
-                "company_name": company_name,
-                "register_type": register_type,
-                "register_number": register_number,
-                "register_court": register_court,
-                "search_result_id": search_result_id,
-            }.items()
-            if value is not None
-        }
-        if session_id is not None:
-            params["session_id"] = session_id
+        params = _company_fields(
+            report=False,
+            international=international,
+            company_name=company_name,
+            register_type=register_type,
+            register_number=register_number,
+            register_court=register_court,
+            session_id=session_id,
+            search_result_id=search_result_id,
+            national_id=national_id,
+            country=country,
+        )
         return await self._request(
             "GET", "/v1/financial_data/analysis", token, params=params
         )

@@ -78,7 +78,7 @@ at rest, and bound to your Claude account via OAuth.
 
 ## Add to ChatGPT with a plugin
 
-The [v0.5.0 direct-MCP ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.5.0.zip)
+The [v0.6.0 direct-MCP ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip)
 is for desktop/Codex. Uploading it can result in a **Desktop only** plugin,
 which cannot run in ChatGPT web.
 
@@ -98,7 +98,7 @@ package selection and troubleshooting, and the
 | Plain-English ask                                            | Under the hood |
 |--------------------------------------------------------------|----------------|
 | *"Find Müller GmbH on Boniforce."*                           | `search_companies` |
-| *"Boniscore für HRB 12345 in München."*                      | `create_report` → `get_job_status` (poll) → `get_report` |
+| *"Boniscore für Müller GmbH, HRB 12345 in München."*                      | `create_report` → `get_job_status` (poll) → `get_report` |
 | *"Show me the balance-sheet history."*                       | `get_report_financial_data` |
 | *"Eigenkapitalquote-Trend der letzten 3 Jahre?"*             | `get_report_financial_analysis` |
 | *"Welche Berichte habe ich diese Woche erstellt?"*           | `list_reports` |
@@ -118,10 +118,10 @@ want in German or English.
 
 | Tool | What it does |
 |------|--------------|
-| `search_companies` | Find a German company by name → register info |
-| `search_companies_advanced` | Broader fallback search → `search_result_id` + city |
+| `search_companies` | Company search (1 credit), Germany by default or experimental international search |
+| `search_companies_advanced` | German fallback search (5 credits) → `search_result_id` + city |
 | `list_reports` | Reports you have already generated |
-| `create_report` | Start a Boniscore report (write tool — initiates Bundesanzeiger fetch) |
+| `create_report` | Start a Boniscore report (75 credits) |
 | `get_report` | Boniscore, credit limit, APPROVE / REVIEW / DECLINE verdict |
 | `get_job_status` | Poll a long-running report job (about 120 s typical) |
 | `get_financial_data` | Direct financial statements (25 credits) |
@@ -131,6 +131,7 @@ want in German or English.
 | `get_company_details` | Address, firmographics, and representatives |
 | `get_company_shareholders` | Shareholders (free cached; 25 credits on refresh) |
 | `get_company_holdings` | Company holdings (free cached; 25 credits on refresh) |
+| `get_credit_intelligence` | Combined review of an existing report with optional German sector comparison |
 
 ### Sectorbench sector-intelligence tools (no extra credentials)
 
@@ -152,6 +153,14 @@ Sector keys: `automotive`, `healthcare`, `construction`,
 
 ---
 
+## Can I look up a company outside Germany?
+
+Specify the country and full legal name. International search covers other European countries and remains experimental.
+The sandbox returned German examples even with `international=true`. Coverage
+for other countries has yet to be verified. Confirm the result’s country,
+address and legal name before ordering a report. A German sector comparison
+does not measure conditions in another country.
+
 ## How long does a credit check take?
 
 A new Boniscore report typically completes in **about 120 seconds** — the
@@ -170,7 +179,7 @@ against your Boniforce account when you paste it.
 
 **Will my chat history be sent to Boniforce?**
 No. The connector forwards only the structured arguments the model needs
-(company name, register number, sector key). Your conversation stays
+(company name, register number, country, national company ID, sector key). Your conversation stays
 between you and your AI provider.
 
 **How is my API key stored?**
@@ -196,9 +205,11 @@ Plugin and connector availability depends on the account and workspace settings.
 Check the installation options exposed by your client.
 
 **What if the report does not finish?**
-After 120 seconds the assistant reports that finalisation is taking longer
-than usual and may keep checking through 180 seconds. If the report is still
-delayed, retrying usually succeeds; if it persists, contact Boniforce support.
+Keep the job ID and check its status for free. A failed job is terminal.
+If submission timed out, check your existing reports before authorizing any
+new charge. Use the report date and legal identity to confirm a match.
+Company statuses such as inactive or in liquidation can accompany a finished
+report with no score or credit limit.
 
 ---
 
@@ -206,8 +217,8 @@ delayed, retrying usually succeeds; if it persists, contact Boniforce support.
 
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
-| 401 in the chat | API key revoked or rotated | Paste a fresh key |
-| "No annual filings indexed" on financial drill-down | Company has no Bundesanzeiger filing yet | The Boniscore from `get_report` is still valid |
+| 401 in the chat | API key revoked or rotated | Reconnect through OAuth and enter your key on the authorization page |
+| "No annual filings indexed" on financial drill-down | Filing data unavailable | Use only the evidence available in `get_report` |
 | Sector data returns 503 | Operator token unavailable | Server-side issue — please contact support |
 | Tools missing from the sidebar | Connector cached an old tool list | Disconnect and reconnect in your client |
 
@@ -234,4 +245,4 @@ recipes live in the GitHub repository:
 
 ---
 
-*Last updated: 2026-08-14. Connector version: 0.6.0. Custom GPT Actions schema: 1.1.0.*
+*Last updated: 2026-12-25. Connector version: 0.8.0. Custom GPT Actions schema: 1.2.0.*

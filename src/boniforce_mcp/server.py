@@ -30,11 +30,9 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 from pathlib import Path
 
-from . import auth, rest_api, storage
+from . import __version__, auth, rest_api, storage
 from .boniforce_client import BoniforceClient, BoniforceError
 from .config import get_settings
-from .credit_review import build_credit_review
-from .review_ui import CREDIT_REVIEW_HTML, CREDIT_REVIEW_UI_URI
 from .progress_ui import BONISCORE_PROGRESS_HTML, BONISCORE_PROGRESS_UI_URI
 from .credit_review import build_credit_review
 from .review_ui import CREDIT_REVIEW_HTML, CREDIT_REVIEW_UI_URI
@@ -91,25 +89,21 @@ _SECTORBENCH_WZ_CORE: tuple[tuple[str, set[int]], ...] = (
     ("hospitality", {55, 56}),
 )
 _SECTORBENCH_WZ_BROAD = {30: "automotive", 21: "healthcare", 61: "it_services"}
-_INDUSTRY_CODE_KEYS = {
-    "industry_code",
-    "industry_codes",
-    "primary_industry_code",
-    "wz",
-    "wz_code",
-    "wz_codes",
-}
 
 
 def _industry_code_values(value: Any, *, under_code_key: bool = False) -> list[str]:
     """Collect industry-code strings without mistaking register numbers for WZ codes."""
     if isinstance(value, dict):
         found: list[str] = []
+        scheme = str(value.get("system") or value.get("scheme") or "").upper()
+        if scheme:
+            under_code_key = scheme.startswith("WZ")
         for key, nested in value.items():
             key_l = str(key).lower()
             if under_code_key and key_l in {"system", "scheme", "source", "label", "name"}:
                 continue
-            is_code_key = under_code_key or key_l in _INDUSTRY_CODE_KEYS or key_l.startswith("wz")
+            # Foreign classification codes can have exactly the same shape as WZ.
+            is_code_key = key_l.startswith("wz") or (under_code_key and key_l in {"code", "value"})
             found.extend(_industry_code_values(nested, under_code_key=is_code_key))
         return found
     if isinstance(value, list):
@@ -135,7 +129,7 @@ def _wz_division(value: str) -> int | None:
 
 
 def _match_sectorbench_wz(*payloads: Any) -> dict[str, Any] | None:
-    """Map the first explicit WZ/industry code to SectorBench's coverage."""
+    """Map the first explicit German WZ code to SectorBench's coverage."""
     for payload in payloads:
         for raw_code in _industry_code_values(payload):
             division = _wz_division(raw_code)
@@ -182,25 +176,25 @@ async def lifespan(app: Starlette):
 def _make_mcp() -> FastMCP:
     mcp = FastMCP(
         name="Boniforce",
+        version=__version__,
         instructions=(
-            "German company credit data and Sectorbench context. Reuse a known report_id, "
+            "German and European company credit data. Sectorbench benchmarks cover Germany only. Reuse a known report_id, "
             "or list_reports before creating a report. Verify legal identity, not just a "
             "name substring. Disclose charges before paid calls: search 1, advanced search "
             "5, report 75, direct financials 25/50, ownership refresh 25 credits. Respect "
             "the user's budget and obtain authorization for charges. Never request API "
             "keys in chat, sell credits, or initiate checkout. Company decision support "
             "only; never assess private individuals.\n\n"
-            "STANDARD WORKFLOW (use this in 99% of cases):\n"
+            "STANDARD WORKFLOW:\n"
             "  0. **MANDATORY FIRST STEP** — list_reports() to see existing reports for\n"
             "     this account. Confirm the same legal entity by name and available register/location fields.\n"
-            "     If a matching report exists with status='completed' AND created_at is\n"
-            "     ≤30 days old, **REUSE that report_id** — skip steps 1-3 entirely and\n"
-            "     jump to step 4 (get_report) or step 5 (financial_data). This costs\n"
-            "     ZERO credits and is instant. Only fall through to steps 1-3 if no\n"
-            "     fresh report exists, the existing one is >30 days old, or status is\n"
-            "     failed/error.\n"
-            "  1. search_companies(query) -> get register fields + search_result_id. If it\n"
-            "     returns no match, use search_companies_advanced(query) as the fallback.\n"
+            "     For a candidate ≤30 days old, use free get_report to verify identity and availability.\n"
+            "     List status describes the company (active, inactive, liquidation), not job completion.\n"
+            "     Reuse a matching fresh report even if the company has no score. Explain its status.\n"
+            "     Never automatically repeat a paid call after a timeout. Check list_reports first.\n"
+            "  1. If needed, search_companies(query). For non-German European companies use\n"
+            "     international=true. Verify country and national_id. Prefer search_result_id.\n"
+            "     Advanced search is German only. Never substitute a domestic match.\n"
             "  2. create_report(...) with wait_seconds=0 (default) -> starts the job immediately\n"
             "     and opens a live progress card in compatible MCP Apps clients. Check `done`.\n"
             "     ⚠️ COSTS 75 CREDITS per call and takes 30-120s — see step 0 first.\n"
@@ -221,7 +215,7 @@ def _make_mcp() -> FastMCP:
             "NEW CHAT, SAME COMPANY:\n"
             "  list_reports is account-wide and persists across chats. Step 0 catches this\n"
             "  case automatically — always run it before considering create_report.\n\n"
-            "LOOP RULE — long-running jobs (CRITICAL for ChatGPT Actions):\n"
+            "MCP LOOP RULE — long-running jobs:\n"
             "  Boniforce reports take 30-120s. create_report returns immediately so its live\n"
             "  progress card can render. Then each status call long-polls up to 40s server-side.\n"
             "  A 120s report therefore needs one start call plus UP TO 3 status calls:\n"
@@ -230,7 +224,7 @@ def _make_mcp() -> FastMCP:
             "    poll 2 = get_job_status(job_id, wait_seconds=40)     (~40-80s elapsed)\n"
             "    poll 3 = get_job_status(job_id, wait_seconds=40)     (~80-120s elapsed)\n"
             "  After EACH call, inspect `done` in the response:\n"
-            "    - done=true  -> read the report (or call get_report) and reply to user.\n"
+            "    - done=true -> check final_status.status or status. On failure stop and explain the error.\n"
             "    - done=false -> call get_job_status again immediately. DO NOT stop, DO NOT\n"
             "                    tell the user 'still processing'. The server response also\n"
             "                    includes a `next_action` string — follow it.\n"
@@ -239,9 +233,9 @@ def _make_mcp() -> FastMCP:
             "  Never ask the user to retry manually; never return early with done=false.\n\n"
             "list_reports() shows previously generated reports — check it first if the user\n"
             "asks about a company that may already have a fresh report.\n\n"
-            "404 from get_report_financial_* means no Bundesanzeiger annual filing exists\n"
-            "yet for that company; report this as a data-availability issue, not an API\n"
-            "error. The Boniscore itself from get_report is still valid in that case.\n\n"
+            "404 from get_report_financial_* means the report or cached financials are unavailable\n"
+            "for that ID. Verify report access before interpreting this as a financial data\n"
+            "gap. Never infer that no filing exists.\n\n"
             "ADDITIONAL COMPANY TOOLS:\n"
             "  get_company_details(report_id) is free and returns address, firmographics,\n"
             "  and representatives. get_company_shareholders / get_company_holdings are\n"
@@ -352,46 +346,23 @@ def _make_mcp() -> FastMCP:
     def _wrap(exc: BoniforceError) -> ToolError:
         return ToolError(f"Boniforce API returned {exc.status}: {exc.body}")
 
-    def _validate_company_identifier(
-        search_result_id: str | None,
-        register_type: str | None,
-        register_number: str | None,
-        register_court: str | None,
-    ) -> None:
-        if search_result_id:
-            return
-        missing = [
-            name
-            for name, value in (
-                ("register_type", register_type),
-                ("register_number", register_number),
-                ("register_court", register_court),
-            )
-            if not value
-        ]
-        if missing:
-            raise ToolError(
-                "Provide search_result_id or all register fields. Missing: "
-                + ", ".join(missing)
-            )
-
     @tool(
         annotations={
-            "title": "Search German companies",
+            "title": "Search German and European companies",
             "readOnlyHint": False,
             "destructiveHint": True,
             "idempotentHint": False,
             "openWorldHint": True,
         }
     )
-    async def search_companies(query: str) -> Any:
-        """Step 1 of Boniscore workflow: search Boniforce for a German company by
-        name or partial name (cost: 1 credit). Results include register fields
-        and search_result_id. Pass search_result_id into create_report; if there
-        is no match, call search_companies_advanced."""
+    async def search_companies(query: str, international: bool = False) -> Any:
+        """Search Germany by default or other European countries with international=true (1 credit).
+        Check address, legal name and register fields or national_id and country.
+        Use the top-level country name, not address.country (ISO code). Prefer
+        search_result_id. Advanced search is only for German companies."""
         _, token = await _user_token()
         try:
-            return await _bf_client_from_state().search_companies(token, query)
+            return await _bf_client_from_state().search_companies(token, query, international)
         except BoniforceError as e:
             raise _wrap(e)
 
@@ -424,19 +395,17 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def list_reports() -> Any:
-        """**MANDATORY FIRST STEP** for ANY question about a German company by name.
+        """**MANDATORY FIRST STEP** for ANY question about a company by name.
 
         Lists previously generated reports for the account (persists across
         chat sessions). Returns name, report_id, status, created_at.
 
         Decision rule after calling this:
           - Confirm the same legal entity using name and available register/location fields; clarify ambiguous matches.
-          - If a match exists with status='completed' AND created_at is
-            ≤30 days old → REUSE that report_id. Call get_report or
-            get_report_financial_data with it. DO NOT call create_report
-            (which costs 75 credits and takes 30-120s for the same result).
-          - Else (no match, stale >30d, or failed) → proceed with
-            search_companies + create_report."""
+          - For candidates ≤30 days old, use free get_report to verify identity and reuse.
+          - List status is company state, not job state. Inactive companies or those
+            in liquidation can have a valid report without a score.
+          - Only request a new report when needed and authorized (75 credits)."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().list_reports(token)
@@ -470,6 +439,9 @@ def _make_mcp() -> FastMCP:
         register_court: str | None = None,
         search_result_id: str | None = None,
         session_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
         wait_seconds: int = 0,
     ) -> Any:
         """Step 2 of Boniscore workflow: start report generation and return
@@ -482,8 +454,9 @@ def _make_mcp() -> FastMCP:
         company that already has a fresh report wastes credits.
 
         Identify the company with search_result_id from either search tool, or
-        provide register_type, register_number, and register_court. Company
-        name is optional when search_result_id is supplied.
+        provide company_name, register_type, register_number and register_court.
+        For non-German companies set international=true with search_result_id
+        or national_id and country (full country name).
 
         With the default wait_seconds=0, the response contains the job ID and
         opens a live progress card in compatible MCP Apps clients. Reports take
@@ -492,9 +465,6 @@ def _make_mcp() -> FastMCP:
         until done=True (up to 3 status calls). Clients without MCP Apps still
         receive the normal tool data and final assistant response. An explicit
         wait_seconds up to 40 retains the legacy server-side long-poll."""
-        _validate_company_identifier(
-            search_result_id, register_type, register_number, register_court
-        )
         progress = 0
 
         async def report_progress(message: str) -> None:
@@ -519,6 +489,9 @@ def _make_mcp() -> FastMCP:
                 register_court=register_court,
                 search_result_id=search_result_id,
                 session_id=session_id,
+                international=international,
+                national_id=national_id,
+                country=country,
             )
         except BoniforceError as e:
             raise _wrap(e)
@@ -542,7 +515,7 @@ def _make_mcp() -> FastMCP:
                     data["report"] = await client.get_report(token, data["report_id"])
             except BoniforceError as e:
                 raise _wrap(e)
-        annotate_job_outcome(data, data.get("job_id"), status_value)
+        annotate_job_outcome(data, data.get("job_id"), status_value, mcp=True)
         return data
 
     @tool(
@@ -563,7 +536,8 @@ def _make_mcp() -> FastMCP:
         Boniscore (0-100, higher=better creditworthiness), score_details
         (label/color), credit_limit, credit_assessment_result (APPROVE / DECLINE /
         REVIEW), and per-criterion assessments. Only call once get_job_status
-        reports status='finished'."""
+        reports status='completed' for a new job. Existing reports are available directly.
+        Inactive or liquidating companies can have null scores and limits."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_report(token, report_id)
@@ -589,7 +563,7 @@ def _make_mcp() -> FastMCP:
         ctx: Context, job_id: str, wait_seconds: int = 40
     ) -> Any:
         """Step 3 of Boniscore workflow: poll a report-generation job. status
-        moves queued -> running -> completed (or failed). Typical time 30-120s.
+        moves queued -> processing -> completed (or failed). Typical time 30-120s.
         Default wait_seconds=40 long-polls server-side. The response includes
         a `done` boolean: if `done` is False, call this tool AGAIN with the
         same job_id and wait_seconds=40. Repeat until done=True (max ~3 calls,
@@ -627,7 +601,7 @@ def _make_mcp() -> FastMCP:
                 data = await client.get_job_status(token, job_id)
         except BoniforceError as e:
             raise _wrap(e)
-        annotate_job_outcome(data, job_id, (data or {}).get("status") if isinstance(data, dict) else None)
+        annotate_job_outcome(data, job_id, None, mcp=True)
         return data
 
     @tool(
@@ -694,13 +668,15 @@ def _make_mcp() -> FastMCP:
         register_court: str | None = None,
         search_result_id: str | None = None,
         session_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
     ) -> Any:
         """Fetch raw per-year financial statements without creating a Boniscore
         report. Costs 25 credits per request. Identify the company using
-        search_result_id or all three register fields."""
-        _validate_company_identifier(
-            search_result_id, register_type, register_number, register_court
-        )
+        search_result_id or all three German register fields. For other European
+        companies set international=true with search_result_id or national_id
+        and country (full country name)."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_financial_data(
@@ -711,6 +687,9 @@ def _make_mcp() -> FastMCP:
                 register_court=register_court,
                 search_result_id=search_result_id,
                 session_id=session_id,
+                international=international,
+                national_id=national_id,
+                country=country,
             )
         except BoniforceError as e:
             raise _wrap(e)
@@ -731,13 +710,15 @@ def _make_mcp() -> FastMCP:
         register_court: str | None = None,
         search_result_id: str | None = None,
         session_id: str | None = None,
+        international: bool = False,
+        national_id: str | None = None,
+        country: str | None = None,
     ) -> Any:
         """Fetch financial features, score, and ratio analysis without creating
         a Boniscore report. Costs 50 credits per request. Identify the company
-        using search_result_id or all three register fields."""
-        _validate_company_identifier(
-            search_result_id, register_type, register_number, register_court
-        )
+        using search_result_id or all three German register fields. For other European
+        companies set international=true with search_result_id or national_id
+        and country (full country name)."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_financial_analysis(
@@ -748,6 +729,9 @@ def _make_mcp() -> FastMCP:
                 register_court=register_court,
                 search_result_id=search_result_id,
                 session_id=session_id,
+                international=international,
+                national_id=national_id,
+                country=country,
             )
         except BoniforceError as e:
             raise _wrap(e)

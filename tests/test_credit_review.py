@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -116,7 +116,7 @@ async def test_aggregate_renders_review_and_fetches_each_layer_once(example, mon
         tool = next(t for t in await client.list_tools() if t.name == 'get_credit_intelligence')
         assert tool.meta['ui']['resourceUri'] == CREDIT_REVIEW_UI_URI
         resource = (await client.read_resource(CREDIT_REVIEW_UI_URI))[0]
-        assert resource.mimeType == 'text/html;profile=mcp-app'
+        assert resource.model_dump(by_alias=True)["mimeType"] == 'text/html;profile=mcp-app'
         assert resource.meta['ui']['csp']['resourceDomains'] == []
         result = await client.call_tool('get_credit_intelligence', {'report_id': 'demo-report', 'include_news': True})
         assert result.structured_content['review']['financial_series']
@@ -130,6 +130,7 @@ async def test_aggregate_renders_review_and_fetches_each_layer_once(example, mon
 async def test_sector_outage_preserves_company_review_and_error_status(example, monkeypatch):
     from boniforce_mcp import server
     from boniforce_mcp.sectorbench_client import SectorbenchError
+    example["report"]["created_at"] = datetime.now(timezone.utc).isoformat()
     monkeypatch.setattr(server, 'get_access_token', lambda: SimpleNamespace(claims={'sub': 'test'}))
     monkeypatch.setattr(server.storage, 'get_bf_token', AsyncMock(return_value='test-token'))
     monkeypatch.setitem(server._client_holder, 'client', SimpleNamespace(
@@ -143,3 +144,27 @@ async def test_sector_outage_preserves_company_review_and_error_status(example, 
     assert result['review']['financial_series']
     assert result['errors']['sector.current']['status'] == 503
     assert result['review']['relationship']['label'] == 'Gemischte oder unzureichende Evidenz'
+
+
+@pytest.mark.parametrize('layer', ['financial_data', 'financial_analysis'])
+def test_flat_amounts_default_to_eur_and_revenue_is_compared(layer):
+    bundle = {layer: {'financials': [
+        {'jahr': 2023, 'umsatzerloese': 0, 'eigenkapital': 5},
+        {'jahr': 2024, 'umsatzerloese': 100, 'eigenkapital': 7},
+        {'jahr': 2025, 'umsatzerloese': 20, 'currency': 'CHF', 'unit': 'thousands'},
+    ]}}
+    result = build_credit_review(bundle)
+    assert [(s['key'], s['unit'], s['comparable']) for s in result['financial_series'] if s['key'] == 'eigenkapital'] == [('eigenkapital', 'EUR', True)]
+    revenue = [s for s in result['financial_series'] if s['key'] == 'umsatzerloese']
+    assert [s['unit'] for s in revenue] == ['EUR', 'CHF · thousands']
+    assert any('Δ 100,00 EUR' in f['evidence'] and f'{layer}.financials[1].umsatzerloese' in f['sources'] for f in result['findings'])
+
+
+@pytest.mark.parametrize(('status', 'label'), [('inactive', 'inaktiv'), ('liquidation', 'Liquidation')])
+def test_review_explains_missing_score_and_identifies_german_benchmark(example, status, label):
+    example['company_details']['country'] = 'AT'
+    example['report'] = {'status': status, 'score': None}
+    result = build_credit_review(example)
+    assert label in result['findings'][0]['evidence']
+    assert 'report.status' in result['findings'][0]['sources']
+    assert 'Deutschland' in result['relationship']['basis']

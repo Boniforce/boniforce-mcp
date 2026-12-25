@@ -1,8 +1,10 @@
 """REST mirror tests — exercises /api/openapi.json + /api/v1/* with a real JWT."""
+import json
 import time
 import uuid
 
 import httpx
+from jsonschema import Draft202012Validator
 import jwt
 import pytest
 import respx
@@ -83,7 +85,7 @@ def test_openapi_spec_served(app):
     assert r.status_code == 200
     spec = r.json()
     assert spec["openapi"].startswith("3.1")
-    assert spec["info"]["version"] == "1.1.0"
+    assert spec["info"]["version"] == "1.2.0"
     op_ids = {
         spec["paths"][p][m]["operationId"]
         for p in spec["paths"]
@@ -114,7 +116,7 @@ def test_openapi_spec_served(app):
     ]["application/json"]["schema"]
     assert (
         spec["paths"]["/api/v1/reports"]["post"]["x-openai-isConsequential"]
-        is False
+        is True
     )
     assert "search_result_id" in create_schema["properties"]
     assert "required" not in create_schema
@@ -356,3 +358,96 @@ def test_rest_create_report_requires_fields(app):
     # auth happens first so it'll be 403 (no key for fake user) before body validation.
     # Force the user_id to actually exist + have key for 400-path coverage:
     assert r.status_code in (400, 403)
+
+
+@pytest.fixture
+def actions(app):
+    with TestClient(app) as client:
+        return client.get("/api/openapi.json").json()
+
+
+def test_actions_require_confirmation_for_all_potential_charges(actions):
+    assert {
+        op["operationId"]
+        for path in actions["paths"].values()
+        for op in path.values()
+        if op.get("x-openai-isConsequential") is True
+    } == {
+        "searchCompanies", "searchCompaniesAdvanced", "createReport",
+        "getFinancialData", "getFinancialAnalysis",
+        "getCompanyShareholders", "getCompanyHoldings",
+    }
+
+
+def test_actions_international_identifiers(actions):
+    paths = actions["paths"]
+
+    def query(path):
+        return {p["name"]: p["schema"] for p in paths["/api/v1/" + path]["get"]["parameters"]}
+
+    assert "international" not in query("search/advanced")
+    for route in ("search", "financial_data", "financial_data/analysis"):
+        params = query(route)
+        assert params["international"]["type"] == "boolean"
+        assert params["international"]["default"] is False
+        if route != "search":
+            assert {"national_id", "country"} <= params.keys()
+    body = paths["/api/v1/reports"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    validator = Draft202012Validator(body)
+    german = {"register_type": "HRB", "register_number": "123", "register_court": "Berlin"}
+    international = {"national_id": "FN123", "country": "Austria"}
+    validator.validate({"search_result_id": "example"})
+    validator.validate({**german, "company_name": "Example GmbH"})
+    validator.validate({**international, "international": True})
+    validator.validate({"international": True, "search_result_id": "example", "register_type": None})
+    for invalid in (
+        {}, german, international, {"international": True, "country": "Austria"},
+        {"international": True, **german, **international},
+        {"search_result_id": "example", "country": "Austria"},
+        {"search_result_id": " "}, {"search_result_id": None},
+    ):
+        assert not validator.is_valid(invalid)
+
+
+def test_actions_accept_nullable_sandbox_responses(actions):
+    schemas = actions["components"]["schemas"]
+    assert '"nullable":' not in json.dumps(schemas)
+    company = schemas["Company"]["properties"]
+    assert {"address", "national_id", "country"} <= company.keys()
+    assert {"city", "street", "country", "postal_code", "formatted_value", "extra"} <= (
+        schemas["CompanySearchAddress"]["properties"].keys()
+    )
+    job = schemas["JobStatus"]["properties"]
+    assert {"created_at", "updated_at", "register_type", "register_number", "register_court"} <= job.keys()
+    assert "processing" in job["status"]["description"]
+    assert "umsatzerloese" in schemas["FinancialFeaturesYear"]["properties"]
+    for name, response in (
+        ("JobStatus", {"job_id": "j", "report_id": "r", "status": "completed", "error_message": None}),
+        ("FinancialDataResponse", {
+            "report_id": "r", "register_type": "HRB", "register_number": "123",
+            "register_court": "Berlin", "financials": [{"jahr": 2024, "umsatzerloese": None}],
+            "financial_reports": None,
+        }),
+    ):
+        schema = {"components": actions["components"], "$ref": f"#/components/schemas/{name}"}
+        Draft202012Validator(schema).validate(response)
+
+
+def test_actions_sectorbench_response_envelopes(actions):
+    expected = {
+        "listBranchScores": ("scores", "BranchScore"),
+        "getBranchRanking": ("ranking", "BranchScore"),
+        "getBranchHistory": ("points", "BranchScoreHistoryPoint"),
+        "getBranchIndicatorHistory": ("points", "IndicatorHistoryPoint"),
+        "getBranchInsolvencyHistory": ("points", "InsolvencyHistoryPoint"),
+        "listIndicators": ("indicators", "IndicatorCatalogEntry"),
+    }
+    responses = {
+        op["operationId"]: op["responses"]["200"]["content"]["application/json"]["schema"]
+        for path in actions["paths"].values()
+        for op in path.values()
+    }
+    for op, (field, item) in expected.items():
+        assert field in responses[op]["required"]
+        assert responses[op]["properties"][field]["items"]["$ref"] == f"#/components/schemas/{item}"
+    assert responses["getSectorbenchMeta"]["$ref"] == "#/components/schemas/SectorbenchMeta"

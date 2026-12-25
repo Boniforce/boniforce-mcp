@@ -27,3 +27,27 @@ def test_plugin_download_matches_current_source_and_documentation():
     for line in checksums.read_text().splitlines():
         digest, name = line.split()
         assert hashlib.sha256((root / "releases" / name).read_bytes()).hexdigest() == digest
+
+
+def test_packaged_skill_preserves_identity_and_charge_safeguards():
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    plugin = root / "plugins/boniforce-credit-check"
+    manifest = json.loads((plugin / "plugin.json").read_text())
+    interface = manifest["extensions"]["com.openai"]["interface"]
+    assert len(interface["shortDescription"]) <= 30
+    skill = (plugin / "skills/boniforce-credit-check/SKILL.md").read_text()
+    metadata = yaml.safe_load(skill.split("---", 2)[1])
+    assert metadata["name"] == manifest["name"]
+    assert "international" in metadata["description"].lower()
+    for rule in (
+        "international=true", "national_id", "address.country", "search_result_id",
+        "company_name", "German benchmark", "branch_key", "processing",
+        "Never automatically retry", "get_report(report_id)", "failed", "liquidation",
+    ):
+        assert rule in skill
+    archive = f"boniforce-credit-check-skills-{manifest['version']}.zip"
+    with ZipFile(root / "releases" / archive) as bundle:
+        assert bundle.testzip() is None
+        assert bundle.read("boniforce-credit-check/SKILL.md").decode() == skill

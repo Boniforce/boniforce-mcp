@@ -1,6 +1,6 @@
 # Boniforce for ChatGPT & Claude
 
-**Bring instant German credit checks and sector intelligence straight into your AI chat.**
+**Check company credit and compare German sectors in your AI chat.**
 
 Ask ChatGPT or Claude *"What's the Boniscore of Müller GmbH — and how is the
 construction sector doing?"* and get a real answer — pulled live from
@@ -11,10 +11,33 @@ Boniforce collects and analyses the source data.
 
 ---
 
+## Company identification in MCP 0.8.0, plugin 0.6.0 and Actions 1.2.0
+
+Refresh tool discovery or reimport the Actions schema after deploying the server.
+The plugin ZIP alone cannot change the hosted API.
+
+- Check recent reports for free with `list_reports` and `get_report`. Confirm the
+  entity and report age (up to 30 days). A company's `active`, `inactive` or
+  `liquidation` status says nothing about job completion. A completed report can
+  lack a score or limit.
+- To search other European countries, use `search_companies(query=…, international=true)`.
+  Verify the country and legal entity. Prefer `search_result_id` and keep
+  `international=true` on `create_report`, `get_financial_data` and
+  `get_financial_analysis`. The alternative uses `international=true`,
+  `national_id` and the top-level `country` name, never the `address.country` code.
+  The sandbox returned German fixtures and rejected synthetic national IDs.
+  Live foreign coverage remains unverified. SectorBench comparisons cover Germany.
+- Without a German search ID, use `register_type`, `register_number` and
+  `register_court` for direct financials. Add `company_name` to create a report.
+- Confirm costs before paid calls. Searches cost 1 credit (advanced 5), reports
+  75, direct financial data 25, analysis 50 and each ownership refresh 25.
+  After an uncertain timeout, check the existing job or list reports. A request
+  may have been charged. Never automatically resubmit it.
+
 ## What you get
 
-🔍 **Search any German company by name** — the assistant finds the register entry for
-you, including an advanced fallback for incomplete or alternative names.
+🔍 **Search by company name** — Germany is the default. Advanced search is German-only.
+International search is experimental and requires a country check before you proceed.
 
 📊 **Boniscore + credit-limit recommendation on demand** — score from 0–100,
 APPROVE / REVIEW / DECLINE verdict, conservative + balanced + aggressive
@@ -61,9 +84,15 @@ same page; revoking immediately disconnects the AI assistant.
 
 ## Add Boniforce to ChatGPT
 
-**The current v0.5.0 direct-MCP ZIP is a desktop package.** ChatGPT can accept
+**The current v0.6.0 direct-MCP ZIP is a desktop package.** ChatGPT can accept
 its upload but mark it **Desktop only**, so installing it does not make scoring
 available in a ChatGPT web conversation.
+
+> **Paid ChatGPT plan required (Plus or higher).** The uploaded plugin works
+> only in the ChatGPT desktop app's **Work** mode (the **Chat | Work** toggle at
+> the top of a new chat), and Work mode requires a paid ChatGPT plan: Plus or
+> higher. In **Chat** mode the plugin is not available and Boniforce is never
+> called.
 
 For the customer-facing ChatGPT integration, Boniforce must register and
 publish its MCP app, then distribute a plugin that references that app.
@@ -87,7 +116,7 @@ creation is a separate charged action.
 
 ### Developer testing and packages
 
-- [Desktop/Codex package v0.5.0](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.5.0.zip): direct remote MCP connection; **not a ChatGPT web installer**.
+- [Desktop/Codex package v0.6.0](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip): direct remote MCP connection; **not a ChatGPT web installer**.
 - ChatGPT app-linked package: build using a real registered `plugin_asdk_app_…`
   ID. It excludes both MCP configuration files and links `.app.json` from both
   manifests. A `Plugin_…` listing ID is not a registered app ID.
@@ -202,7 +231,7 @@ identity — no shared sessions.
 | Plain-English ask                                            | What happens under the hood |
 |--------------------------------------------------------------|------------------------------|
 | *"Find Müller GmbH on Boniforce."*                           | `search_companies`          |
-| *"Get me the Boniscore for HRB 12345 in München."*           | `create_report` → `get_job_status` (poll) → `get_report` |
+| *"Get the Boniscore for Müller GmbH, HRB 12345, München."*           | `create_report` → `get_job_status` (poll) → `get_report` |
 | *"Show me the balance-sheet history."*                       | `get_report_financial_data` |
 | *"What's the equity ratio trend the last three years?"*      | `get_report_financial_analysis` |
 | *"Which reports did I generate this week?"*                  | `list_reports`              |
@@ -386,6 +415,13 @@ pytest
 Covers the httpx client (mocked Boniforce backend), the full OAuth 2.1 PKCE
 flow including DCR + refresh, invalid-token rejection, PKCE failure
 rejection, and JWKS shape.
+
+Run `python -m pytest -q -rsx tests/sandbox_contract.py` for the live contract
+checks. They use public API specifications and a synthetic Boniforce test key
+with a fixed sandbox host. The scheduled workflow also runs them every Monday.
+A skip means the sandbox supplied no international fixture. An expected failure
+on a national ID means the sandbox still requires a search ID or German
+register fields. Neither result verifies international production coverage.
 
 </details>
 

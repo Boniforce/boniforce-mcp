@@ -1,0 +1,483 @@
+{
+  "searchCompanies": [
+    [
+      {
+        "name": "Muster AG",
+        "active": true,
+        "register_number": "654321",
+        "register_type": "HRB",
+        "register_court": "München",
+        "search_result_id": "3d34c488-ff84-44aa-8518-8d09850375f2",
+        "registered_office": null,
+        "national_id": null,
+        "country": null,
+        "address": {
+          "city": "München",
+          "country": "DE",
+          "formatted_value": "Musterstraße 1, 10115 München",
+          "postal_code": "10115",
+          "street": "Musterstraße 1",
+          "extra": null
+        }
+      }
+    ]
+  ],
+  "searchCompaniesAdvanced": [
+    [
+      {
+        "name": "Muster AG",
+        "active": true,
+        "register_number": "654321",
+        "register_type": "HRB",
+        "register_court": "München",
+        "search_result_id": "56ec1da5-7fcf-41a1-aa92-3eefb3e3b119",
+        "registered_office": "München",
+        "national_id": null,
+        "country": null,
+        "address": {
+          "city": "München",
+          "country": null,
+          "formatted_value": "Musterstraße 1, 10115 München",
+          "postal_code": null,
+          "street": null,
+          "extra": null
+        }
+      }
+    ]
+  ],
+  "listReports": [
+    [
+      {
+        "name": "Demo GmbH",
+        "report_id": "a72cc617c865dbd6118df5a43a2acc22",
+        "version": 2.0,
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z"
+      },
+      {
+        "name": "Muster AG",
+        "report_id": "ef474759f5b48a93cd0dd910154582c7",
+        "version": 2.0,
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z"
+      },
+      {
+        "name": "Risiko UG",
+        "report_id": "110b77c7d7abe7903e8e76dd866fa6c1",
+        "version": 2.0,
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z"
+      },
+      {
+        "name": "Ruhe GmbH",
+        "report_id": "90155583997c7c563f4cb43b327171d4",
+        "version": 2.0,
+        "status": "inactive",
+        "created_at": "2026-01-01T00:00:00Z"
+      },
+      {
+        "name": "Abwicklung GmbH i.L.",
+        "report_id": "4a0b79eb1267f595cbc9b11261775254",
+        "version": 2.0,
+        "status": "liquidation",
+        "created_at": "2026-01-01T00:00:00Z"
+      }
+    ]
+  ],
+  "createReport": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "job_id": "fb530124-bb15-5720-4078-35206cf5ee5d",
+      "register_type": "HRB",
+      "register_number": "654321",
+      "register_court": "München",
+      "status": "queued"
+    }
+  ],
+  "getJobStatus": [
+    {
+      "job_id": "fb530124-bb15-5720-4078-35206cf5ee5d",
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "status": "completed",
+      "error_message": null,
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-01-01T00:00:30Z"
+    }
+  ],
+  "getReport": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "version": 2.0,
+      "score": 55,
+      "score_details": {
+        "label": "medium",
+        "color_code": 2,
+        "range": "50-59",
+        "description": "Ausbaufähige Bonität. Nahe am Durchschnitt."
+      },
+      "credit_limit": 25000.0,
+      "credit_assessment_result": "REVIEW",
+      "assessments": [
+        {
+          "type": "score",
+          "value": 55,
+          "details": {
+            "label": "medium",
+            "color_code": 2,
+            "range": "50-59",
+            "description": "Ausbaufähige Bonität. Nahe am Durchschnitt."
+          }
+        },
+        {
+          "type": "credit_limit",
+          "value": 25000,
+          "details": [
+            {
+              "key": "conservative",
+              "label": "Conservative",
+              "value": 12500
+            },
+            {
+              "key": "balanced",
+              "label": "Balanced",
+              "value": 25000
+            },
+            {
+              "key": "ambitious",
+              "label": "Ambitious",
+              "value": 37500
+            }
+          ]
+        }
+      ],
+      "company": {
+        "name": "Muster AG",
+        "report_id": "ef474759f5b48a93cd0dd910154582c7",
+        "address": "Musterstraße 1, 10115 München",
+        "register_info": {
+          "register_type": "HRB",
+          "register_number": "654321",
+          "register_court": "München"
+        },
+        "firmographics": {
+          "employees": 110,
+          "employees_class": "medium",
+          "legal_type": "AG",
+          "foundation_year": 2016
+        }
+      },
+      "status": "active",
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "report_id": "90155583997c7c563f4cb43b327171d4",
+      "version": 2.0,
+      "score": null,
+      "score_details": null,
+      "credit_limit": null,
+      "credit_assessment_result": null,
+      "assessments": null,
+      "company": {
+        "name": "Ruhe GmbH",
+        "report_id": "90155583997c7c563f4cb43b327171d4",
+        "address": "Musterstraße 1, 10115 Köln",
+        "register_info": {
+          "register_type": "HRB",
+          "register_number": "555111",
+          "register_court": "Köln"
+        },
+        "firmographics": {
+          "employees": null,
+          "employees_class": null,
+          "legal_type": "GmbH",
+          "foundation_year": 2016
+        }
+      },
+      "status": "inactive",
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "report_id": "4a0b79eb1267f595cbc9b11261775254",
+      "version": 2.0,
+      "score": null,
+      "score_details": null,
+      "credit_limit": null,
+      "credit_assessment_result": null,
+      "assessments": null,
+      "company": {
+        "name": "Abwicklung GmbH i.L.",
+        "report_id": "4a0b79eb1267f595cbc9b11261775254",
+        "address": "Musterstraße 1, 10115 Frankfurt",
+        "register_info": {
+          "register_type": "HRB",
+          "register_number": "777222",
+          "register_court": "Frankfurt"
+        },
+        "firmographics": {
+          "employees": null,
+          "employees_class": null,
+          "legal_type": "i.L.",
+          "foundation_year": 2016
+        }
+      },
+      "status": "liquidation",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "getFinancialData": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "register_type": "HRB",
+      "register_number": "654321",
+      "register_court": "München",
+      "financials": [
+        {
+          "jahr": 2025,
+          "jahresueberschuss": 220000.0,
+          "eigenkapital": 1237500.0,
+          "verbindlichkeiten": 825000.0,
+          "umlaufvermoegen": 1512500.0,
+          "bilanzsumme": 2475000.0,
+          "forderungen": 412500.0,
+          "liquide_mittel": 275000.0,
+          "umsatzerloese": null
+        },
+        {
+          "jahr": 2024,
+          "jahresueberschuss": 209000.0,
+          "eigenkapital": 1175625.0,
+          "verbindlichkeiten": 783750.0,
+          "umlaufvermoegen": 1436875.0,
+          "bilanzsumme": 2351250.0,
+          "forderungen": 391875.0,
+          "liquide_mittel": 261250.0,
+          "umsatzerloese": null
+        },
+        {
+          "jahr": 2023,
+          "jahresueberschuss": 198000.0,
+          "eigenkapital": 1113750.0,
+          "verbindlichkeiten": 742500.0,
+          "umlaufvermoegen": 1361250.0,
+          "bilanzsumme": 2227500.0,
+          "forderungen": 371250.0,
+          "liquide_mittel": 247500.0,
+          "umsatzerloese": null
+        }
+      ],
+      "financial_reports": null,
+      "created_at": "2026-01-01T00:00:00+00:00"
+    }
+  ],
+  "getFinancialAnalysis": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "register_type": "HRB",
+      "register_number": "654321",
+      "register_court": "München",
+      "financials": [
+        {
+          "jahr": 2025,
+          "jahresueberschuss": 220000.0,
+          "eigenkapital": 1237500.0,
+          "verbindlichkeiten": 825000.0,
+          "umlaufvermoegen": 1512500.0,
+          "bilanzsumme": 2475000.0,
+          "forderungen": 412500.0,
+          "liquide_mittel": 275000.0,
+          "umsatzerloese": null,
+          "score": 55.0,
+          "ratios": [
+            {
+              "name": "eigenkapitalquote",
+              "value": 0.45,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verbindlichkeitenquote",
+              "value": 0.3,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "deckungsgrad_verbindlichkeiten",
+              "value": 1.5,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verschuldungsgrad",
+              "value": 0.67,
+              "score": 55,
+              "color": 1
+            }
+          ]
+        },
+        {
+          "jahr": 2024,
+          "jahresueberschuss": 209000.0,
+          "eigenkapital": 1175625.0,
+          "verbindlichkeiten": 783750.0,
+          "umlaufvermoegen": 1436875.0,
+          "bilanzsumme": 2351250.0,
+          "forderungen": 391875.0,
+          "liquide_mittel": 261250.0,
+          "umsatzerloese": null,
+          "score": 55.0,
+          "ratios": [
+            {
+              "name": "eigenkapitalquote",
+              "value": 0.45,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verbindlichkeitenquote",
+              "value": 0.3,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "deckungsgrad_verbindlichkeiten",
+              "value": 1.5,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verschuldungsgrad",
+              "value": 0.67,
+              "score": 55,
+              "color": 1
+            }
+          ]
+        },
+        {
+          "jahr": 2023,
+          "jahresueberschuss": 198000.0,
+          "eigenkapital": 1113750.0,
+          "verbindlichkeiten": 742500.0,
+          "umlaufvermoegen": 1361250.0,
+          "bilanzsumme": 2227500.0,
+          "forderungen": 371250.0,
+          "liquide_mittel": 247500.0,
+          "umsatzerloese": null,
+          "score": 55.0,
+          "ratios": [
+            {
+              "name": "eigenkapitalquote",
+              "value": 0.45,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verbindlichkeitenquote",
+              "value": 0.3,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "deckungsgrad_verbindlichkeiten",
+              "value": 1.5,
+              "score": 55,
+              "color": 1
+            },
+            {
+              "name": "verschuldungsgrad",
+              "value": 0.67,
+              "score": 55,
+              "color": 1
+            }
+          ]
+        }
+      ],
+      "created_at": "2026-01-01T00:00:00+00:00"
+    }
+  ],
+  "getCompanyDetails": [
+    {
+      "name": "Muster AG",
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "address": "Musterstraße 1, 10115 München",
+      "register_info": {
+        "register_type": "HRB",
+        "register_number": "654321",
+        "register_court": "München"
+      },
+      "firmographics": {
+        "employees": 110,
+        "employees_class": "medium",
+        "legal_type": "AG",
+        "foundation_year": 2016
+      },
+      "representatives": [
+        {
+          "name": "Erika Mustermann",
+          "role": "DIRECTOR",
+          "type": "NATURAL_PERSON",
+          "start_date": "2016-01-01",
+          "end_date": null
+        },
+        {
+          "name": "Max Mustermann",
+          "role": "PROKURA",
+          "type": "NATURAL_PERSON",
+          "start_date": "2016-01-01",
+          "end_date": "2022-06-30"
+        }
+      ]
+    }
+  ],
+  "getCompanyShareholders": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "shareholders": [
+        {
+          "name": "Marcus Wendt",
+          "type": "NATURAL_PERSON",
+          "percentage_share": 75.0,
+          "nominal_share": 18750.0,
+          "currency": "EUR",
+          "register_info": null
+        },
+        {
+          "name": "Holding Alpha GmbH",
+          "type": "LEGAL_ENTITY",
+          "percentage_share": 25.0,
+          "nominal_share": 6250.0,
+          "currency": "EUR",
+          "register_info": {
+            "register_type": "HRB",
+            "register_number": "99999",
+            "register_court": "München"
+          }
+        }
+      ],
+      "last_updated": "2026-01-01T00:00:00Z",
+      "available": true,
+      "message": null
+    }
+  ],
+  "getCompanyHoldings": [
+    {
+      "report_id": "ef474759f5b48a93cd0dd910154582c7",
+      "holdings": [
+        {
+          "name": "MusterHolding GmbH",
+          "type": "LEGAL_ENTITY",
+          "percentage_share": 49.5,
+          "nominal_share": 12375.0,
+          "currency": "EUR",
+          "register_info": {
+            "register_type": "HRB",
+            "register_number": "12345",
+            "register_court": "Berlin (Charlottenburg)"
+          }
+        }
+      ],
+      "last_updated": "2026-01-01T00:00:00Z",
+      "available": true,
+      "message": null
+    }
+  ]
+}

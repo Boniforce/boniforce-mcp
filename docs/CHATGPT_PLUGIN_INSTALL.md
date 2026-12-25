@@ -5,9 +5,13 @@ Verified against official documentation and the signed-in Free account on
 **Desktop only / Open in desktop app**, with the raw MCP endpoint listed.
 Installation succeeded, but this is not a working ChatGPT web connection.
 
-## Use it in the ChatGPT desktop app (verified on Free)
+## Use it in the ChatGPT desktop app (Work mode, paid plan required)
 
-Verified on 28 September 2026 with the Free account in the macOS ChatGPT
+**Requirement:** the uploaded plugin works only in **Work** mode, which
+requires a paid ChatGPT plan (Plus or higher). Without a paid plan there is no
+supported way to use the uploaded plugin in ChatGPT.
+
+Verified on 28 September 2026 in the macOS ChatGPT
 desktop app: the installed v0.5.0 plugin called `list_reports` in **Work**
 mode and returned the account's existing reports without spending credits.
 The server log showed the OAuth handshake, `initialize` and tool calls.
@@ -43,7 +47,7 @@ bump `version` in `plugin.json` before uploading a new ZIP.
 
 | Package / route | Purpose | Status |
 |---|---|---|
-| [Direct-MCP v0.5.0 ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.5.0.zip) | Desktop/Codex, with per-user OAuth | Tools responded in Codex and in desktop-app **Work** mode on Free; not in Chat mode or on the web |
+| [Direct-MCP v0.6.0 ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip) | Desktop/Codex, with per-user OAuth | v0.6.0 requires host verification. With v0.5.0, tools responded in Codex and in desktop-app **Work** mode (paid ChatGPT plan, Plus or higher); not in Chat mode or on the web |
 | App-linked ChatGPT ZIP | References an existing registered Boniforce app | Builder ready; real app ID and web acceptance test required |
 | Public directory listing | Customer distribution, including eligible Free accounts | Requires OpenAI submission, approval and publication; Free eligibility must be verified |
 
@@ -84,7 +88,7 @@ The variable must contain the real `plugin_asdk_app_…` identifier, not an API
 key. The builder refuses missing IDs, plugin listing URLs and `Plugin_…` IDs.
 It validates syntax, not registration or account access.
 
-The resulting `releases/boniforce-credit-check-chatgpt-0.5.0.zip`:
+The resulting `releases/boniforce-credit-check-chatgpt-0.6.0.zip`:
 
 - Includes `.app.json` with the connection ID supplied by the publisher.
 - References `.app.json` in both the root manifest's `extensions.com.openai`

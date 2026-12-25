@@ -53,7 +53,7 @@ their docs flag as cause for **immediate rejection**.
 >   persönlichen Boniforce-API-Schlüssel über ein über HTTPS gesichertes
 >   Formular auf `mcp.boniforce.de/oauth/login`.
 > - **Anfrage-Parameter**: Firmenname, Registerart, Registernummer,
->   Registergericht, Branchenschlüssel, Zeiträume.
+>   Registergericht, Land, nationale Unternehmenskennung, Branchenschlüssel, Zeiträume.
 > - **Inhaltsdaten** (z. B. Chat-Verlauf, freie Texte) werden **nicht**
 >   an Boniforce übertragen. Das KI-Modell sendet uns ausschließlich die
 >   strukturierten Argumente, die zur Beantwortung der Nutzeranfrage
@@ -159,7 +159,7 @@ non-English policies.)
 > MCP connector.
 >
 > **Data processed:** user's Boniforce API key (entered once over HTTPS),
-> structured tool arguments (company name, register data, sector key,
+> structured tool arguments (company name, register data, country, national company ID, sector key,
 > time windows). **No chat content** is transmitted to Boniforce — the
 > AI model only sends the structured arguments needed to answer the
 > user's question.
