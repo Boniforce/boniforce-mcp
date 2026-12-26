@@ -259,3 +259,26 @@ def test_saved_sandbox_responses_match_actions():
         )
         for payload in payloads:
             check.validate(payload)
+
+
+async def test_international_completed_job_with_unreadable_report(connector, monkeypatch):
+    from boniforce_mcp import server
+    from boniforce_mcp.boniforce_client import BoniforceError
+
+    mcp, _, _ = connector
+    client = server._client_holder["client"]
+    create = AsyncMock(return_value={"report_id": "r", "job_id": "j", "status": "queued"})
+    monkeypatch.setattr(client, "create_report", create)
+    monkeypatch.setattr(client, "wait_for_job", AsyncMock(return_value={"status": "completed"}))
+    for method in ("get_report", "get_company_details", "get_report_financial_data",
+                   "get_report_financial_analysis"):
+        monkeypatch.setattr(client, method, AsyncMock(side_effect=BoniforceError(500, "Internal Server Error")))
+    job = (await mcp.call_tool("create_report", {**INT, "wait_seconds": 1})).structured_content
+    assert job["done"] and job["report_id"] == "r" and job["job_id"] == "j"
+    assert job["score_status"] == "unavailable" and job["errors"]["report"]["status"] == 500
+    assert "Do not resubmit" in job["next_action"]
+    result = (await mcp.call_tool("get_credit_intelligence", {"report_id": "r"})).structured_content
+    assert result["review"]["score_status"] == "unavailable"
+    assert "Abruf" in result["review"]["score_note"]
+    assert len(result["errors"]) == 4 and "report" not in result
+    create.assert_awaited_once()

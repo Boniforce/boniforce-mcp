@@ -64,7 +64,7 @@ trends and the full source detail.
 
 - Run `.venv/bin/pytest -q` for normalization, edge cases, MCP metadata and
   aggregate calls, outage behavior and existing regression checks.
-- `python scripts/build_plugin.py` builds plugin and skill release 0.6.0.
+- `python scripts/build_plugin.py` builds plugin and skill release 0.6.1.
 - Generate a local UI simulation with
   `.venv/bin/python scripts/preview_credit_review.py /tmp/boniforce-ui-preview/review.html`.
   Serve that directory on loopback and open `/review.html`. The fixture is

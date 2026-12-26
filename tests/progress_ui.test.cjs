@@ -171,3 +171,13 @@ test('zero is a score and credit limits use only the supplied currency', async (
     assert.match(h.el('limit').textContent, currency ? /CHF/ : /Währung nicht geliefert/);
   }
 });
+
+test('completed job with a failed read shows unavailable without auto-retrying', async () => {
+  const h = harness(); await h.init();
+  h.result({ structuredContent: { ...queued, final_status: { status: 'completed' },
+    errors: { report: { status: 500 } }, score_status: 'unavailable' } });
+  await flush();
+  assert.match(h.el('message').textContent, /Boniscore derzeit nicht verfügbar/);
+  assert.equal(h.calls().length, 0);
+  assert.equal(h.el('retry').hidden, false);
+});

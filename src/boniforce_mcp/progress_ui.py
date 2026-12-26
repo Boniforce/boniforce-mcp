@@ -527,7 +527,7 @@ BONISCORE_PROGRESS_HTML = r"""
           const result = await callTool("get_report", { report_id: reportId });
           if (!disposed && !stopped) renderReport(result);
         } catch (_) {
-          if (!disposed && !stopped) pause("Der Bericht ist fertig. Die Live-Anzeige konnte das Ergebnis noch nicht laden.");
+          if (!disposed && !stopped) pause("Boniscore derzeit nicht verfügbar. Der Bericht konnte nicht geladen werden. Kein neuer Auftrag erforderlich.");
         } finally {
           fetchingReport = false;
         }
@@ -557,7 +557,9 @@ BONISCORE_PROGRESS_HTML = r"""
         if (data.report) { renderReport(data.report); return; }
         if (["completed", "finished"].includes(status)) {
           clearPolling();
-          if (reportId) void fetchReport();
+          if (data.errors && data.errors.report) {
+            pause("Boniscore derzeit nicht verfügbar. Der Bericht konnte nicht geladen werden. Kein neuer Auftrag erforderlich.");
+          } else if (reportId) void fetchReport();
           else pause("Die Berechnung ist abgeschlossen. Die Berichtskennung fehlt; bitte die Chat-Antwort prüfen.");
           return;
         }

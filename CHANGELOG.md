@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-26
+
+### MCP 0.8.1 and plugin 0.6.1
+
+- Mark a missing Boniscore as unavailable while retaining any returned
+  evidence and distinguishing a failed read from a report without a score.
+- Preserve completed job and report IDs when the inline report read fails.
+  Retry only free reads and avoid duplicate paid orders.
+- Preserve numeric scores, including zero, for international and German
+  companies even when financial sections fail.
+
 ## [0.8.0] — 2026-12-25
 
 ### MCP 0.8.0, Actions 1.2.0 and plugin 0.6.0

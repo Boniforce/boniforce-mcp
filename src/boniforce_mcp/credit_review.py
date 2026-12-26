@@ -196,14 +196,17 @@ def build_credit_review(bundle: dict, *, today: date | None = None) -> dict:
     status_label = {"inactive": "inaktiv", "liquidation": "in Liquidation", "active": "aktiv"}.get(status, status)
     score_note = ""
     if score is None:
-        if status in {"inactive", "liquidation"}:
+        if "report" in obj(bundle.get("errors")):
+            score_note = "Boniscore derzeit nicht verfügbar. Der Abruf des Berichts ist fehlgeschlagen."
+        elif status in {"inactive", "liquidation"}:
             score_note = f"Das Unternehmen ist {status_label}. Für diesen Status weist der Bericht keinen Boniscore aus."
         else:
             score_note = f"Unternehmensstatus: {status_label}. " if status_label else ""
             score_note += "Boniforce hat für diesen Bericht keinen Boniscore geliefert."
     score_text = score_note or f"Boniscore: {score}"
     add("Kreditentscheidung", "Boniforce-Empfehlung", f"{decision or 'Nicht geliefert'} · {score_text}",
-        "Die Originalempfehlung bleibt unverändert. Brancheninformationen liefern zusätzlichen Kontext, keinen neuen Kreditscore.",
+        ("Die Originalempfehlung bleibt unverändert. Brancheninformationen liefern zusätzlichen Kontext, keinen neuen Kreditscore."
+         if decision else "Keine Kreditentscheidung verfügbar. Aus fehlenden Daten lässt sich keine Ablehnung ableiten."),
         "Vor einer Freigabe offene Befunde und Aktualität prüfen.", ["report.credit_assessment_result", "report.score", "report.credit_limit", "report.status"], "source")
     interpretations = {
         "umsatzerloese": ("Die Umsatzerlöse sind gestiegen.", "Die Umsatzerlöse sind gesunken.", "Umsatzentwicklung mit Kosten und Ergebnis vergleichen."),
@@ -301,6 +304,7 @@ def build_credit_review(bundle: dict, *, today: date | None = None) -> dict:
                  (("current", "Branchenprofil"), ("history", "Branchenverlauf"), ("insolvency_history", "Insolvenzverlauf"), ("news", "Branchennachrichten"))]
     return {"schema_version": 1, "generated_on": today.isoformat(),
             "company_name": company.get("name") or obj(report.get("company")).get("name") or "Unternehmensanalyse",
+            "score_status": "available" if score is not None else "unavailable",
             "score_note": score_note, "financial_series": series, "ratios": ratios,
             "sector_series": [score_history, insolvencies], "dimensions": dims,
             "relationship": {"label": relationship, "basis": "SectorBench zeigt Vergleichswerte für Deutschland. Die Branchenrisikoklasse wird nicht mit dem Boniscore verrechnet.",

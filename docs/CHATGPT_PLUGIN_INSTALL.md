@@ -47,7 +47,7 @@ bump `version` in `plugin.json` before uploading a new ZIP.
 
 | Package / route | Purpose | Status |
 |---|---|---|
-| [Direct-MCP v0.6.0 ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip) | Desktop/Codex, with per-user OAuth | v0.6.0 requires host verification. With v0.5.0, tools responded in Codex and in desktop-app **Work** mode (paid ChatGPT plan, Plus or higher); not in Chat mode or on the web |
+| [Direct-MCP v0.6.1 ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.1.zip) | Desktop/Codex, with per-user OAuth | v0.6.1 requires host verification. With v0.5.0, tools responded in Codex and in desktop-app **Work** mode (paid ChatGPT plan, Plus or higher); not in Chat mode or on the web |
 | App-linked ChatGPT ZIP | References an existing registered Boniforce app | Builder ready; real app ID and web acceptance test required |
 | Public directory listing | Customer distribution, including eligible Free accounts | Requires OpenAI submission, approval and publication; Free eligibility must be verified |
 
@@ -88,7 +88,7 @@ The variable must contain the real `plugin_asdk_app_…` identifier, not an API
 key. The builder refuses missing IDs, plugin listing URLs and `Plugin_…` IDs.
 It validates syntax, not registration or account access.
 
-The resulting `releases/boniforce-credit-check-chatgpt-0.6.0.zip`:
+The resulting `releases/boniforce-credit-check-chatgpt-0.6.1.zip`:
 
 - Includes `.app.json` with the connection ID supplied by the publisher.
 - References `.app.json` in both the root manifest's `extensions.com.openai`

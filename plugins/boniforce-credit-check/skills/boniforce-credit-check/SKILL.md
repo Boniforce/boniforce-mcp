@@ -48,6 +48,7 @@ Use the Boniforce MCP tools to produce evidence-based, decision-ready company br
 Once the report is ready and its identity confirmed, call `get_credit_intelligence(report_id)` exactly once. This optimized tool retrieves the report, company details, financial statements, ratio analysis, and any exact WZ-matched SectorBench context concurrently.
 
 - Do not call `get_report`, `get_company_details`, `get_report_financial_data`, or `get_report_financial_analysis` separately when the aggregate tool returned that layer.
+- When `review.score_status` or the completed job's `score_status` is `unavailable`, say “Boniscore currently unavailable” for this report. For an international report with a read error, explain that retrieval failed. Keep verified identity and any available sections. Never infer missing filings, unsupported country coverage, zero, decline or a credit limit. Keep the report ID for a later free read. Do not automatically retry a failed report or order a replacement. A returned numeric score, including 0, remains valid even when financial sections fail.
 - Fall back to separate calls only if `get_credit_intelligence` is unavailable or its `errors` object marks a required layer unavailable.
 - Keep `include_news=false` for a quick check. For a full audit, comprehensive review, or sector briefing, set `include_news=true` in that same aggregate call. Use all returned news developments, watchlist items, publication windows and citations; distinguish a source's analysis from verified facts.
 

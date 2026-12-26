@@ -11,7 +11,14 @@ Boniforce collects and analyses the source data.
 
 ---
 
-## Company identification in MCP 0.8.0, plugin 0.6.0 and Actions 1.2.0
+## Company identification in MCP 0.8.1, plugin 0.6.1 and Actions 1.2.0
+
+For international and German companies, `get_credit_intelligence` reports
+`review.score_status` as `available` or `unavailable`. A failed report read
+preserves the error and any other returned sections. It does not establish
+that the company lacks filings or that its country is unsupported. Reuse
+the report ID for later free reads. Never reorder to recover a missing score.
+
 
 Refresh tool discovery or reimport the Actions schema after deploying the server.
 The plugin ZIP alone cannot change the hosted API.
@@ -84,7 +91,7 @@ same page; revoking immediately disconnects the AI assistant.
 
 ## Add Boniforce to ChatGPT
 
-**The current v0.6.0 direct-MCP ZIP is a desktop package.** ChatGPT can accept
+**The current v0.6.1 direct-MCP ZIP is a desktop package.** ChatGPT can accept
 its upload but mark it **Desktop only**, so installing it does not make scoring
 available in a ChatGPT web conversation.
 
@@ -116,7 +123,7 @@ creation is a separate charged action.
 
 ### Developer testing and packages
 
-- [Desktop/Codex package v0.6.0](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip): direct remote MCP connection; **not a ChatGPT web installer**.
+- [Desktop/Codex package v0.6.1](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.1.zip): direct remote MCP connection; **not a ChatGPT web installer**.
 - ChatGPT app-linked package: build using a real registered `plugin_asdk_app_…`
   ID. It excludes both MCP configuration files and links `.app.json` from both
   manifests. A `Plugin_…` listing ID is not a registered app ID.

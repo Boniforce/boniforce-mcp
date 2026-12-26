@@ -299,7 +299,12 @@ def annotate_job_outcome(
         payload["next_action"] = "Explain the failure. Do not fetch a report or repeat the request."
     elif done:
         report = payload.get("report")
-        if isinstance(report, dict):
+        if "report" in (payload.get("errors") or {}):
+            payload["score_status"] = "unavailable"
+            payload["progress_message"] = "Job completed. Boniscore currently unavailable because the report read failed."
+            payload["next_action"] = "Do not resubmit. Retain the report ID for a free read later. Do not infer a credit decision."
+        elif isinstance(report, dict):
+            payload["score_status"] = "available" if report.get("score") is not None else "unavailable"
             if report.get("score") is None:
                 payload["progress_message"] = "Report ready without a credit score."
                 payload["next_action"] = "Explain report.status and the unavailable score. Do not resubmit."
@@ -327,7 +332,7 @@ def annotate_job_outcome(
     return payload
 
 
-async def _attach_completed_report(
+async def attach_completed_report(
     client: Any,
     token: str,
     payload: Any,
@@ -345,10 +350,11 @@ async def _attach_completed_report(
     ):
         try:
             payload["report"] = await client.get_report(token, report_id)
+        except BoniforceError as exc:
+            # A failed read must not discard the completed, billable job.
+            payload.setdefault("errors", {})["report"] = {"status": exc.status, "detail": exc.body}
         except Exception:
-            # Keep the completed status usable. next_action will tell the model
-            # to call getReport explicitly if the convenience fetch failed.
-            pass
+            payload.setdefault("errors", {})["report"] = {"status": 502, "detail": "Report read failed"}
     return payload
 
 
@@ -448,7 +454,7 @@ async def create_report(request: Request) -> Response:
                 return _err(502, f"Boniforce upstream: {exc}")
             data["final_status"] = status
             status_value = (status or {}).get("status")
-            await _attach_completed_report(client, token, data, status_value)
+            await attach_completed_report(client, token, data, status_value)
     annotate_job_outcome(data, data.get("job_id"), status_value)
     return JSONResponse(data)
 
@@ -486,7 +492,7 @@ async def get_job_status(request: Request) -> Response:
     except Exception as exc:
         return _err(502, f"Boniforce upstream: {exc}")
     if isinstance(data, dict):
-        await _attach_completed_report(
+        await attach_completed_report(
             _client_holder(), token, data, data.get("status")
         )
     annotate_job_outcome(data, job_id, (data or {}).get("status") if isinstance(data, dict) else None)

@@ -1,4 +1,4 @@
-# Boniforce Bonitätsprüfung — 0.6.0
+# Boniforce Bonitätsprüfung — 0.6.1
 
 Company credit reports, financial statements, and German SectorBench industry
 context in ChatGPT and Codex. A Boniforce account and OAuth connection are required.
@@ -34,7 +34,7 @@ is fabricated or bundled here.
 
 ## Company identity and international searches
 
-Version 0.6.0 expects MCP server 0.8.0 for international inputs. Germany
+Version 0.6.1 expects MCP server 0.8.1 for international inputs. Germany
 remains the default. For another European country, specify the legal name and country.
 International search covers other European countries and remains experimental. The sandbox returned German examples
 even in international mode, so foreign coverage remains unverified. Confirm

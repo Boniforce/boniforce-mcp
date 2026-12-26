@@ -168,3 +168,12 @@ def test_review_explains_missing_score_and_identifies_german_benchmark(example, 
     assert label in result['findings'][0]['evidence']
     assert 'report.status' in result['findings'][0]['sources']
     assert 'Deutschland' in result['relationship']['basis']
+
+
+@pytest.mark.parametrize("score, expected", [(None, "unavailable"), (0, "available"), (81, "available")])
+def test_international_score_availability_is_based_on_returned_score(score, expected):
+    bundle = {"company_details": {"country": "AT"}, "report": {"score": score},
+              "errors": {"financial_data": {"status": 500}}}
+    review = build_credit_review(bundle)
+    assert review["score_status"] == expected
+    assert "Abruf" not in review["score_note"]

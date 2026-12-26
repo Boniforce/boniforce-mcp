@@ -78,7 +78,7 @@ at rest, and bound to your Claude account via OAuth.
 
 ## Add to ChatGPT with a plugin
 
-The [v0.6.0 direct-MCP ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.0.zip)
+The [v0.6.1 direct-MCP ZIP](https://github.com/Boniforce/boniforce-mcp/raw/refs/heads/main/releases/boniforce-credit-check-plugin-0.6.1.zip)
 is for desktop/Codex. Uploading it can result in a **Desktop only** plugin,
 which cannot run in ChatGPT web.
 
@@ -245,4 +245,4 @@ recipes live in the GitHub repository:
 
 ---
 
-*Last updated: 2026-12-25. Connector version: 0.8.0. Custom GPT Actions schema: 1.2.0.*
+*Last updated: 2026-12-25. Connector version: 0.8.1. Custom GPT Actions schema: 1.2.0.*

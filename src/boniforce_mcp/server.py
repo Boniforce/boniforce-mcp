@@ -36,7 +36,7 @@ from .config import get_settings
 from .progress_ui import BONISCORE_PROGRESS_HTML, BONISCORE_PROGRESS_UI_URI
 from .credit_review import build_credit_review
 from .review_ui import CREDIT_REVIEW_HTML, CREDIT_REVIEW_UI_URI
-from .rest_api import SECTORBENCH_BRANCH_KEYS, annotate_job_outcome
+from .rest_api import SECTORBENCH_BRANCH_KEYS, attach_completed_report, annotate_job_outcome
 from .sectorbench_client import SectorbenchClient, SectorbenchError
 
 
@@ -512,7 +512,7 @@ def _make_mcp() -> FastMCP:
                     "report_id"
                 ):
                     await report_progress("Der fertige Boniscore-Bericht wird geladen …")
-                    data["report"] = await client.get_report(token, data["report_id"])
+                    await attach_completed_report(client, token, data, status_value)
             except BoniforceError as e:
                 raise _wrap(e)
         annotate_job_outcome(data, data.get("job_id"), status_value, mcp=True)
@@ -537,7 +537,9 @@ def _make_mcp() -> FastMCP:
         (label/color), credit_limit, credit_assessment_result (APPROVE / DECLINE /
         REVIEW), and per-criterion assessments. Only call once get_job_status
         reports status='completed' for a new job. Existing reports are available directly.
-        Inactive or liquidating companies can have null scores and limits."""
+        Inactive or liquidating companies can have null scores and limits.
+        On a read error, explain that the score is currently unavailable.
+        Do not resubmit, assume zero or infer that a country is unsupported."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_report(token, report_id)
@@ -837,6 +839,10 @@ def _make_mcp() -> FastMCP:
         Prefer this tool after a report_id is available instead of calling each
         enrichment tool separately. Individual unavailable layers are returned
         under errors while the remaining evidence is preserved.
+        When review.score_status is unavailable, state that the Boniscore is
+        unavailable for this report. For international companies too, a failed
+        read does not prove lack of coverage. Never infer zero, a decline or a
+        credit limit. Reuse the report ID and never reorder for a missing score.
         Renders interactive financial charts and a source-linked review. The
         `review` field contains computed comparisons, not a new credit score.
         Also write a full narrative assessment using all returned evidence:

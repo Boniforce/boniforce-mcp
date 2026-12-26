@@ -6,7 +6,7 @@ blocked on the registered Boniforce app and its distribution permissions.
 
 ## What the packaging change provides
 
-The desktop v0.6.0 ZIP retains the direct MCP declarations from v0.5.0. In the inspected
+The desktop v0.6.1 ZIP retains the direct MCP declarations from v0.5.0. In the inspected
 Free ChatGPT web account, the imported v0.5.0 plugin displayed Desktop only.
 The app-linked build uses an existing registered Boniforce connection through
 `.app.json`, referenced in both manifests. It excludes both direct MCP files

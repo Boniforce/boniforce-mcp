@@ -1,6 +1,6 @@
 {
   "name": "boniforce-credit-check",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Prüfen Sie Unternehmensbonität und Finanzdaten mit Boniforce und vergleichen Sie deutsche Branchen mit SectorBench.",
   "author": {
     "name": "Boniforce",
