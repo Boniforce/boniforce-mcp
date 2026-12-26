@@ -178,102 +178,29 @@ def _make_mcp() -> FastMCP:
         name="Boniforce",
         version=__version__,
         instructions=(
-            "German and European company credit data. Sectorbench benchmarks cover Germany only. Reuse a known report_id, "
-            "or list_reports before creating a report. Verify legal identity, not just a "
-            "name substring. Disclose charges before paid calls: search 1, advanced search "
-            "5, report 75, direct financials 25/50, ownership refresh 25 credits. Respect "
-            "the user's budget and obtain authorization for charges. Never request API "
-            "keys in chat, sell credits, or initiate checkout. Company decision support "
-            "only; never assess private individuals.\n\n"
-            "STANDARD WORKFLOW:\n"
-            "  0. **MANDATORY FIRST STEP** — list_reports() to see existing reports for\n"
-            "     this account. Confirm the same legal entity by name and available register/location fields.\n"
-            "     For a candidate ≤30 days old, use free get_report to verify identity and availability.\n"
-            "     List status describes the company (active, inactive, liquidation), not job completion.\n"
-            "     Reuse a matching fresh report even if the company has no score. Explain its status.\n"
-            "     Never automatically repeat a paid call after a timeout. Check list_reports first.\n"
-            "  1. If needed, search_companies(query). For non-German European companies use\n"
-            "     international=true. Verify country and national_id. Prefer search_result_id.\n"
-            "     Advanced search is German only. Never substitute a domestic match.\n"
-            "  2. create_report(...) with wait_seconds=0 (default) -> starts the job immediately\n"
-            "     and opens a live progress card in compatible MCP Apps clients. Check `done`.\n"
-            "     ⚠️ COSTS 75 CREDITS per call and takes 30-120s — see step 0 first.\n"
-            "  3. If done=false, call get_job_status(job_id, wait_seconds=40). Repeat until\n"
-            "     done=true. See LOOP RULE below.\n"
-            "  4. When status='completed', call get_report(report_id) (only needed if `report`\n"
-            "     wasn't already inlined by create_report). Free, idempotent.\n"
-            "  5. For a professional decision brief, call get_credit_intelligence(report_id)\n"
-            "     ONCE. It fetches report, company details, financials, analysis, and matched\n"
-            "     Sectorbench context concurrently. Do not call those enrichment tools\n"
-            "     separately unless the aggregate tool reports a missing layer.\n\n"
-            "FOLLOW-UP QUESTIONS (same chat, same company):\n"
-            "  If you already have a `report_id` for the company from earlier in this\n"
-            "  conversation, REUSE it for any follow-up score/financial question. Call\n"
-            "  get_report / get_report_financial_data / get_report_financial_analysis\n"
-            "  with that report_id. NEVER call create_report a second time for the same\n"
-            "  company in the same chat — that wastes 75 credits and gives the same result.\n\n"
-            "NEW CHAT, SAME COMPANY:\n"
-            "  list_reports is account-wide and persists across chats. Step 0 catches this\n"
-            "  case automatically — always run it before considering create_report.\n\n"
-            "MCP LOOP RULE — long-running jobs:\n"
-            "  Boniforce reports take 30-120s. create_report returns immediately so its live\n"
-            "  progress card can render. Then each status call long-polls up to 40s server-side.\n"
-            "  A 120s report therefore needs one start call plus UP TO 3 status calls:\n"
-            "    start  = create_report(..., wait_seconds=0)          (job + live card)\n"
-            "    poll 1 = get_job_status(job_id, wait_seconds=40)     (~0-40s elapsed)\n"
-            "    poll 2 = get_job_status(job_id, wait_seconds=40)     (~40-80s elapsed)\n"
-            "    poll 3 = get_job_status(job_id, wait_seconds=40)     (~80-120s elapsed)\n"
-            "  After EACH call, inspect `done` in the response:\n"
-            "    - done=true -> check final_status.status or status. On failure stop and explain the error.\n"
-            "    - done=false -> call get_job_status again immediately. DO NOT stop, DO NOT\n"
-            "                    tell the user 'still processing'. The server response also\n"
-            "                    includes a `next_action` string — follow it.\n"
-            "  Only AFTER 3 polls have all returned done=false should you tell the user\n"
-            "  'Der Bericht dauert ungewöhnlich lange (>2min). Status: <status>.' and stop.\n"
-            "  Never ask the user to retry manually; never return early with done=false.\n\n"
-            "list_reports() shows previously generated reports — check it first if the user\n"
-            "asks about a company that may already have a fresh report.\n\n"
-            "404 from get_report_financial_* means the report or cached financials are unavailable\n"
-            "for that ID. Verify report access before interpreting this as a financial data\n"
-            "gap. Never infer that no filing exists.\n\n"
-            "ADDITIONAL COMPANY TOOLS:\n"
-            "  get_company_details(report_id) is free and returns address, firmographics,\n"
-            "  and representatives. get_company_shareholders / get_company_holdings are\n"
-            "  free from a fresh one-week cache but cost 25 credits when refreshed.\n"
-            "  get_financial_data costs 25 credits and get_financial_analysis costs 50;\n"
-            "  use them only when direct financial data is requested without a full report.\n\n"
-            "SECTORBENCH BRANCH-DATA TOOLS (deutsche Branchen-Intelligenz):\n"
-            "  Use these tools for Boniforce/Sectorbench questions mentioning:\n"
-            "  Branche, Branchen, Industrie, Sektor, sector, Branchen-Score,\n"
-            "  Branchen-Trend, Branchen-Lage, Branchen-Ranking, Branchen-Vergleich,\n"
-            "  Branchen-News, Branchen-Briefing, Insolvenzen, Pleiten, Insolvenzfälle,\n"
-            "  market overview, sector outlook, industry health, ifo, PMI.\n\n"
-            "  Branch-key mapping (German label → branch_key argument):\n"
-            "    Automobilindustrie / Autobranche / Automobil       → automotive\n"
-            "    Gesundheitswesen / Pharma / Medizin                → healthcare\n"
-            "    Bauwirtschaft / Bau / Bauindustrie                 → construction\n"
-            "    Erneuerbare Energien / Solar / Wind                → renewable_energy\n"
-            "    Logistik / Transport / Spedition                   → logistics\n"
-            "    Fintech / Banken / Finanzdienstleister             → fintech\n"
-            "    IT / IT-Dienstleister / Software                   → it_services\n"
-            "    Einzelhandel / Retail / Handel                     → retail\n"
-            "    Gastgewerbe / Hotellerie / Gastronomie             → hospitality\n"
-            "    Industrie / Produzierendes Gewerbe / Manufacturing → manufacturing\n\n"
-            "  Tool selection:\n"
-            "    'Score / Lage / Stand der <Branche>'               → get_branch\n"
-            "    'Verlauf / Trend / Entwicklung der <Branche>'      → get_branch_history\n"
-            "    'Insolvenzen / Pleiten in <Branche>'               → get_branch_insolvency_history\n"
-            "    'News / Briefing / aktuelle Lage <Branche>'        → get_branch_news\n"
-            "    'Ranking / welche Branche am besten/schlechtesten' → get_branch_ranking\n"
-            "    'alle Branchen / Übersicht / Vergleich'            → list_branch_scores\n"
-            "    'ifo / PMI / Einzel-Indikator'                     → list_branch_indicators\n"
-            "                                                          → get_branch_indicator_history\n"
-            "    'wie aktuell sind die Daten'                       → get_sectorbench_meta\n\n"
-            "  Daten kommen aus Sectorbench (Destatis-Insolvenzen, ifo-Index,\n"
-            "  composite-PMI, ZEW, etc.). Cite returned dates and distinguish provider data\n"
-            "  from interpretation. Do not claim that missing data is current.\n"
-            "  Kombinier gerne Boniscore (einzelne Firma) + Branchen-Score (Kontext)\n"
-            "  in einer Antwort, z.B. 'Müller Bau GmbH Boniscore plus Bauwirtschaft-Trend'."
+            "Boniforce provides credit data on German companies, with experimental coverage of "
+            "other European countries, and Sectorbench benchmarks for ten German sectors. It "
+            "supports business decisions about companies. It scores companies only, not private "
+            "individuals.\n\n"
+            "CREDITS\n"
+            "Paid calls use credits from the user's Boniforce account. A new report COSTS 75 CREDITS, "
+            "search_companies 1, search_companies_advanced 5, get_financial_data 25 and "
+            "get_financial_analysis 50. Shareholders and holdings cost 25 when older than one week. "
+            "All other tools are free. A paid call that timed out may still have been charged; "
+            "list_reports shows whether the report exists.\n\n"
+            "REPORTS\n"
+            "list_reports covers the whole account, including reports from earlier conversations. "
+            "create_report returns a job_id, get_job_status reports its progress, and the finished "
+            "report stays available for free under its report_id. get_credit_intelligence returns "
+            "the report together with company details, financials and sector context.\n\n"
+            "Company names are often similar, so register number, address and country identify the "
+            "right legal entity. A missing score means that it is unavailable, not that it is zero. "
+            "Boniscore and sector score measure different things and are not combined.\n\n"
+            "SECTORS (branch_key)\n"
+            "automotive: Automobilindustrie; healthcare: Gesundheitswesen, Pharma; construction: "
+            "Bauwirtschaft; renewable_energy: Erneuerbare Energien; logistics: Logistik, Transport; "
+            "fintech: Fintech, Banken; it_services: IT, Software; retail: Einzelhandel; hospitality: "
+            "Gastgewerbe; manufacturing: Produzierendes Gewerbe."
         ),
         auth=_build_verifier(),
     )
@@ -337,9 +264,9 @@ def _make_mcp() -> FastMCP:
         user_id = await _user_only()
         bf = await storage.get_bf_token(user_id)
         if not bf:
-            issuer = get_settings().issuer
             raise ToolError(
-                f"No Boniforce API key linked to your account. Visit {issuer}/setup to add one."
+                "No Boniforce API key is linked to this connection. Disconnect and "
+                "reconnect the Boniforce connector to sign in with your API key."
             )
         return user_id, bf
 
@@ -356,10 +283,12 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def search_companies(query: str, international: bool = False) -> Any:
-        """Search Germany by default or other European countries with international=true (1 credit).
-        Check address, legal name and register fields or national_id and country.
-        Use the top-level country name, not address.country (ISO code). Prefer
-        search_result_id. Advanced search is only for German companies."""
+        """Search for a company by name. Costs 1 credit.
+
+        Covers Germany by default. Set international=true for other European
+        countries (experimental). Returns candidates with search_result_id, legal
+        name, address, country and register fields or national_id, for use with
+        create_report, get_financial_data and get_financial_analysis."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().search_companies(token, query, international)
@@ -376,9 +305,10 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def search_companies_advanced(query: str) -> Any:
-        """Fallback when search_companies returns no suitable match (cost: 5
-        credits). Finds partial/alternative names and returns search_result_id,
-        nullable register fields, and registered_office for disambiguation."""
+        """Broader search for German companies by partial or alternative name.
+        Costs 5 credits. Useful when search_companies finds no suitable match.
+        Returns search_result_id, register fields (may be null) and
+        registered_office."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().search_companies_advanced(token, query)
@@ -395,17 +325,12 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def list_reports() -> Any:
-        """**MANDATORY FIRST STEP** for ANY question about a company by name.
+        """List the reports already created in the user's Boniforce account. Free.
 
-        Lists previously generated reports for the account (persists across
-        chat sessions). Returns name, report_id, status, created_at.
-
-        Decision rule after calling this:
-          - Confirm the same legal entity using name and available register/location fields; clarify ambiguous matches.
-          - For candidates ≤30 days old, use free get_report to verify identity and reuse.
-          - List status is company state, not job state. Inactive companies or those
-            in liquidation can have a valid report without a score.
-          - Only request a new report when needed and authorized (75 credits)."""
+        Returns name, report_id, status and created_at for each report. Useful for
+        finding an existing report before paying for a new one. The status
+        describes the company (active, inactive or in liquidation), not the
+        progress of a report."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().list_reports(token)
@@ -444,27 +369,17 @@ def _make_mcp() -> FastMCP:
         country: str | None = None,
         wait_seconds: int = 0,
     ) -> Any:
-        """Step 2 of Boniscore workflow: start report generation and return
-        immediately by default so compatible clients can show a live card.
+        """Start a new Boniscore credit report for one company. Costs 75 credits
+        per call, including for a company that already has a report.
 
-        ⚠️ PRECONDITION: call list_reports FIRST. Only call create_report
-        if no completed report for this company exists with created_at
-        within the last 30 days. Each call CHARGES 75 CREDITS and re-runs a
-        30-120s computation that returns the same data. Re-creating for a
-        company that already has a fresh report wastes credits.
+        Identify the company with search_result_id, or with company_name,
+        register_type, register_number and register_court. For companies outside
+        Germany, set international=true with search_result_id, or with national_id
+        and country (full country name).
 
-        Identify the company with search_result_id from either search tool, or
-        provide company_name, register_type, register_number and register_court.
-        For non-German companies set international=true with search_result_id
-        or national_id and country (full country name).
-
-        With the default wait_seconds=0, the response contains the job ID and
-        opens a live progress card in compatible MCP Apps clients. Reports take
-        30-120s. If `done` is False,
-        immediately call get_job_status(job_id, wait_seconds=40) and repeat
-        until done=True (up to 3 status calls). Clients without MCP Apps still
-        receive the normal tool data and final assistant response. An explicit
-        wait_seconds up to 40 retains the legacy server-side long-poll."""
+        Returns job_id and report_id right away. The report usually takes 30-120
+        seconds; get_job_status returns its progress. wait_seconds (0-40) keeps the
+        call open while the report is being prepared."""
         progress = 0
 
         async def report_progress(message: str) -> None:
@@ -532,14 +447,12 @@ def _make_mcp() -> FastMCP:
         },
     )
     async def get_report(report_id: str) -> Any:
-        """Step 4 of Boniscore workflow: fetch a finished report. Returns the
-        Boniscore (0-100, higher=better creditworthiness), score_details
-        (label/color), credit_limit, credit_assessment_result (APPROVE / DECLINE /
-        REVIEW), and per-criterion assessments. Only call once get_job_status
-        reports status='completed' for a new job. Existing reports are available directly.
-        Inactive or liquidating companies can have null scores and limits.
-        On a read error, explain that the score is currently unavailable.
-        Do not resubmit, assume zero or infer that a country is unsupported."""
+        """Get a finished credit report by report_id. Free.
+
+        Returns the Boniscore (0-100, higher is better), score_details,
+        credit_limit, credit_assessment_result (APPROVE, REVIEW or DECLINE) and the
+        assessment of each criterion. Score and limit can be null, for example for
+        inactive companies or companies in liquidation."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_report(token, report_id)
@@ -564,13 +477,12 @@ def _make_mcp() -> FastMCP:
     async def get_job_status(
         ctx: Context, job_id: str, wait_seconds: int = 40
     ) -> Any:
-        """Step 3 of Boniscore workflow: poll a report-generation job. status
-        moves queued -> processing -> completed (or failed). Typical time 30-120s.
-        Default wait_seconds=40 long-polls server-side. The response includes
-        a `done` boolean: if `done` is False, call this tool AGAIN with the
-        same job_id and wait_seconds=40. Repeat until done=True (max ~3 calls,
-        ~120s total). Only treat the job as stuck after 3 unsuccessful polls.
-        Once status='completed', call get_report(report_id)."""
+        """Get the progress of a report started with create_report. Free.
+
+        Returns status (queued, processing, completed or failed) and done, which is
+        true once the job has ended. wait_seconds (0-40, default 40) keeps the call
+        open until the job ends or the time is up. Reports usually take 30-120
+        seconds in total."""
         _, token = await _user_token()
         ws = max(0, min(40, wait_seconds))
         client = _bf_client_from_state()
@@ -616,19 +528,13 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_report_financial_data(report_id: str) -> Any:
-        """Optional drill-down: balance-sheet history for a finished report.
+        """Get the annual financial statements behind an existing report. Free.
 
-        Returns two parallel views, both sourced from the Bundesanzeiger
-        annual filings the Boniscore is built on:
-          - financials[]: per-year summary metrics (jahr, jahresueberschuss,
-            eigenkapital, verbindlichkeiten, umlaufvermoegen, bilanzsumme,
-            forderungen, liquide_mittel) — fast for charts/trends.
-          - financial_reports[]: full breakdown per year — aktiva (with
-            anlagevermoegen_details, umlaufvermoegen_details, vorraete_details),
-            passiva (with eigenkapital_details, rueckstellungen_details,
-            verbindlichkeiten_details), and guv (P&L; open dict).
-
-        404 means no annual filings indexed for the company yet."""
+        Returns financials[] with key figures per year (such as net result, equity,
+        liabilities, total assets and cash) and financial_reports[] with the
+        detailed balance sheet (aktiva, passiva) and income statement (guv). Source:
+        published annual accounts in the Bundesanzeiger. Returns 404 when the report
+        or its financial data is unavailable."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_report_financial_data(token, report_id)
@@ -645,9 +551,9 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_report_financial_analysis(report_id: str) -> Any:
-        """Optional drill-down: per-year financial ratios + sub-scores
-        (Eigenkapitalquote, Verbindlichkeitenquote, etc.) underlying the
-        Boniscore. 404 means no annual filings indexed for the company yet."""
+        """Get the financial ratios and sub-scores per year for an existing report,
+        such as the equity ratio (Eigenkapitalquote). Free. Returns 404 when the
+        report or its financial data is unavailable."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_report_financial_analysis(token, report_id)
@@ -674,11 +580,13 @@ def _make_mcp() -> FastMCP:
         national_id: str | None = None,
         country: str | None = None,
     ) -> Any:
-        """Fetch raw per-year financial statements without creating a Boniscore
-        report. Costs 25 credits per request. Identify the company using
-        search_result_id or all three German register fields. For other European
-        companies set international=true with search_result_id or national_id
-        and country (full country name)."""
+        """Get a company's annual financial statements without creating a credit
+        report. Costs 25 credits per call.
+
+        Identify the company with search_result_id or with register_type,
+        register_number and register_court. For companies outside Germany, set
+        international=true with search_result_id, or with national_id and country
+        (full country name)."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_financial_data(
@@ -716,11 +624,13 @@ def _make_mcp() -> FastMCP:
         national_id: str | None = None,
         country: str | None = None,
     ) -> Any:
-        """Fetch financial features, score, and ratio analysis without creating
-        a Boniscore report. Costs 50 credits per request. Identify the company
-        using search_result_id or all three German register fields. For other European
-        companies set international=true with search_result_id or national_id
-        and country (full country name)."""
+        """Get a company's financial score and ratio analysis without creating a
+        credit report. Costs 50 credits per call.
+
+        Identify the company with search_result_id or with register_type,
+        register_number and register_court. For companies outside Germany, set
+        international=true with search_result_id, or with national_id and country
+        (full country name)."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_financial_analysis(
@@ -748,9 +658,9 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_company_details(report_id: str) -> Any:
-        """Free metadata lookup for a previously generated report. Returns the
-        company address, register information, firmographics, and current or
-        former representatives such as managing directors and Prokuristen."""
+        """Get address, register information, firmographics and current or former
+        representatives (such as managing directors) of the company in an existing
+        report. Free."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_company_details(token, report_id)
@@ -767,9 +677,9 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_company_shareholders(report_id: str) -> Any:
-        """Return shareholders for a previously generated report. Fresh cached
-        data is free; a missing or week-old cache is refreshed for 25 credits.
-        The response includes last_updated so freshness is visible."""
+        """Get the shareholders of the company in an existing report. Free when the
+        data was updated within the last week; otherwise it is refreshed for 25
+        credits. last_updated shows how recent the data is."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_company_shareholders(
@@ -788,9 +698,9 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_company_holdings(report_id: str) -> Any:
-        """Return companies owned by the company in a previously generated
-        report. Fresh cached data is free; a missing or week-old cache is
-        refreshed for 25 credits. The response includes last_updated."""
+        """Get the companies owned by the company in an existing report. Free when
+        the data was updated within the last week; otherwise it is refreshed for 25
+        credits. last_updated shows how recent the data is."""
         _, token = await _user_token()
         try:
             return await _bf_client_from_state().get_company_holdings(token, report_id)
@@ -828,30 +738,18 @@ def _make_mcp() -> FastMCP:
         include_sector: bool = True,
         include_news: bool = False,
     ) -> Any:
-        """Fetch a decision-ready company evidence pack in one optimized call.
+        """Get everything available for an existing report in one call, shown as an
+        interactive card with charts. Free.
 
-        Retrieves the report, company details, financial statements, and ratio
-        analysis concurrently. When an explicit WZ code identifies a covered
-        Sectorbench branch (or branch_key is supplied), also retrieves the
-        current sector score, 12-month score trend, and insolvency trend in
-        parallel. Set include_news=True for a full audit/review or sector briefing.
+        Combines the report, company details, financial statements and financial
+        ratios. If the company's WZ industry code matches one of the ten covered
+        German sectors, or branch_key is given, it adds that sector's score, score
+        history and insolvency figures; include_news=true also adds the monthly
+        sector briefing.
 
-        Prefer this tool after a report_id is available instead of calling each
-        enrichment tool separately. Individual unavailable layers are returned
-        under errors while the remaining evidence is preserved.
-        When review.score_status is unavailable, state that the Boniscore is
-        unavailable for this report. For international companies too, a failed
-        read does not prove lack of coverage. Never infer zero, a decline or a
-        credit limit. Reuse the report ID and never reorder for a missing score.
-        Renders interactive financial charts and a source-linked review. The
-        `review` field contains computed comparisons, not a new credit score.
-        Also write a full narrative assessment using all returned evidence:
-        report assessments, company details, annual financials/ratios, branch
-        dimensions/history, insolvencies and cited news when included. Separate
-        source facts, derived calculations and interpretation. Explain gaps,
-        stale data and contradictory signals. Never blend the two scores or
-        describe this as a certified audit. Do not repeat successful reads.
-        """
+        review contains computed comparisons and known data gaps. It is not a new
+        credit score. Parts that could not be loaded are listed under errors.
+        review.score_status is unavailable when the Boniscore could not be read."""
         _, token = await _user_token()
         if branch_key is not None:
             _validate_branch(branch_key)
@@ -963,10 +861,8 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def list_branch_scores() -> Any:
-        """Branchen-Übersicht: aktuelle Score (0-100) für alle 10 deutschen
-        Branchen (Automobil, Healthcare, Bau, Erneuerbare, Logistik, Fintech,
-        IT, Einzelhandel, Gastgewerbe, Industrie). Use for 'alle Branchen',
-        'Branchen-Übersicht', 'Sektor-Vergleich', sector overview."""
+        """Get the current health score (0-100) of all ten covered German sectors
+        (Branchen-Übersicht)."""
         await _user_only()
         try:
             return await _sectorbench_client_from_state().get_all_scores()
@@ -983,9 +879,8 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_branch_ranking() -> Any:
-        """Branchen-Ranking 1-10 nach Score, mit Rank-Delta zum Vormonat. Use
-        for 'Ranking', 'welche Branche steht am besten/schlechtesten',
-        'Gewinner/Verlierer Branchen', sector league table."""
+        """Get the ten covered German sectors ranked by health score, with the change
+        in rank since the previous month (Branchen-Ranking)."""
         await _user_only()
         try:
             return await _sectorbench_client_from_state().get_ranking()
@@ -1002,11 +897,10 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_branch(branch_key: str) -> Any:
-        """Aktueller Branchen-Score (composite 0-100, dimensions, risk_level,
-        rank) für eine deutsche Branche. branch_key ∈ automotive, healthcare,
-        construction, renewable_energy, logistics, fintech, it_services,
-        retail, hospitality, manufacturing. (Mapping deutsch → key siehe
-        Server-Instructions.)"""
+        """Get the current health score (0-100), its dimensions, risk level and rank
+        for one German sector (Branchen-Score). branch_key is one of automotive,
+        healthcare, construction, renewable_energy, logistics, fintech, it_services,
+        retail, hospitality or manufacturing."""
         await _user_only()
         _validate_branch(branch_key)
         try:
@@ -1024,9 +918,8 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_branch_history(branch_key: str, months: int = 12) -> Any:
-        """Score-Verlauf einer deutschen Branche, monatlich (months 1-24,
-        default 12). Use for 'Verlauf', 'Trend', 'Entwicklung', 'wie hat sich
-        <Branche> entwickelt', 'historischer Score', monthly trend."""
+        """Get the monthly health scores of one German sector over the last 1-24
+        months, 12 by default (Branchen-Trend)."""
         await _user_only()
         _validate_branch(branch_key)
         m = _clamp_months(months, 24)
@@ -1047,10 +940,8 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_branch_news(branch_key: str) -> Any:
-        """Aktuelles monatliches Branchen-Briefing (KI-geschrieben) für eine
-        deutsche Branche: Treiber, Risiken, Ausblick. Use for 'aktuelle Lage',
-        'News', 'Briefing', 'was ist los in <Branche>', 'monatliche
-        Zusammenfassung', 'sector update', 'monthly outlook'."""
+        """Get the current monthly briefing for one German sector: drivers, risks and
+        outlook (Branchen-Briefing). The briefing is written by AI."""
         await _user_only()
         _validate_branch(branch_key)
         try:
@@ -1070,10 +961,8 @@ def _make_mcp() -> FastMCP:
     async def get_branch_insolvency_history(
         branch_key: str, months: int = 12
     ) -> Any:
-        """Insolvenz-Trend einer deutschen Branche (Destatis-Daten, months
-        1-36, default 12). Insolvenzen, Pleiten, Insolvenzfälle pro Monat.
-        Use for 'Insolvenzen Einzelhandel', 'Pleiten Bau', 'wie viele
-        Insolvenzen', 'Insolvenz-Verlauf', 'bankruptcy trend'."""
+        """Get the monthly number of insolvencies in one German sector over the last
+        1-36 months, 12 by default (Insolvenzen). Source: Destatis."""
         await _user_only()
         _validate_branch(branch_key)
         m = _clamp_months(months, 36)
@@ -1096,10 +985,11 @@ def _make_mcp() -> FastMCP:
     async def get_branch_indicator_history(
         branch_key: str, indicator_key: str, months: int = 12
     ) -> Any:
-        """Verlauf eines Einzel-Indikators (z.B. ifo_index, composite_pmi,
-        zew_indicator, energiepreis) in einer deutschen Branche (months
-        1-24, default 12). Erst list_branch_indicators für gültige
-        indicator_key aufrufen. Use for 'ifo Bauwirtschaft', 'PMI Industrie'."""
+        """Get the monthly values of one economic indicator for one German sector
+        over the last 1-24 months, 12 by default. indicator_key is a key from
+        list_branch_indicators, such as financial.insolvency_cases or
+        market.new_orders_growth_pct. Returns 404 when the sector has no data
+        for that indicator."""
         await _user_only()
         _validate_branch(branch_key)
         m = _clamp_months(months, 24)
@@ -1120,10 +1010,8 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def list_branch_indicators() -> Any:
-        """Katalog aller verfügbaren Indikatoren (indicator_key, Einheit,
-        Quelle, Beschreibung) für deutsche Branchen. Vor
-        get_branch_indicator_history aufrufen, um gültige indicator_key zu
-        finden. Use for 'welche Indikatoren', 'list indicators'."""
+        """List the economic indicators available for German sectors, with
+        indicator_key, unit, source and description."""
         await _user_only()
         try:
             return await _sectorbench_client_from_state().get_indicator_catalog()
@@ -1140,9 +1028,7 @@ def _make_mcp() -> FastMCP:
         }
     )
     async def get_sectorbench_meta() -> Any:
-        """Sectorbench Daten-Aktualität: letzte fetch_run_id, fetched_at,
-        Branchen-Abdeckung, weight_profile. Use for 'wie aktuell sind die
-        Daten', 'wann zuletzt aktualisiert', data freshness check."""
+        """Get the date of the latest sector data update and the sectors covered."""
         await _user_only()
         try:
             return await _sectorbench_client_from_state().meta()
@@ -1170,12 +1056,13 @@ class WWWAuthenticateResourceMetadataMiddleware(BaseHTTPMiddleware):
 
 
 # Anthropic Connectors Directory requires Origin-header validation on MCP
-# endpoints. Allowlist the two production chat-platform origins plus the
+# endpoints. Allowlist the production chat-platform origins plus the
 # server's own issuer origin (used by the in-browser OAuth login form). A
 # missing Origin header is treated as a non-browser server-to-server call
 # and allowed through — those are still gated by OAuth.
 _DEFAULT_MCP_ORIGINS = {
     "https://claude.ai",
+    "https://claude.com",
     "https://chatgpt.com",
 }
 
