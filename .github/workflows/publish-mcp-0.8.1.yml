@@ -1,0 +1,33 @@
+name: Publish Boniforce MCP 0.8.1 to the official registry
+on:
+  push:
+    branches: [directory/mcp-registry-0.8.1]
+    paths: [server.json, .github/workflows/publish-mcp-0.8.1.yml]
+
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Boniforce/boniforce-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: server.json
+          sparse-checkout-cone-mode: false
+      - name: Check listing and verify the official publisher
+        run: |
+          set -euo pipefail
+          echo "3aafc2c7a7465fdde9ba90d0d3703eff28371cbc3e347608071b19fde8cfb91b  server.json" | sha256sum --check
+          curl -fsSL -o publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.44/mcp-publisher_linux_amd64.tar.gz
+          echo "960236525986bbca8621766bee374a4c10c991293656c4350490ec87633acc0d  publisher.tar.gz" | sha256sum --check
+          tar -xzf publisher.tar.gz mcp-publisher
+      - name: Publish with a short-lived GitHub Actions identity
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

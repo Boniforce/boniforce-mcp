@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Boniforce/boniforce-mcp",
+  "title": "Boniforce Credit Check",
+  "description": "Get German company credit reports with a Boniscore calculated by Boniforce using a fixed formula.",
+  "version": "0.8.1",
+  "websiteUrl": "https://www.boniforce.de/mcp-connector/",
+  "repository": {
+    "url": "https://github.com/Boniforce/boniforce-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://mcp.boniforce.de/favicon/web-app-manifest-512x512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.boniforce.de/mcp"
+    }
+  ]
+}
