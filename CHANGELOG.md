@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- Escape all values on the sign-in page and accept only this server's
+  `/oauth/authorize` as the target after sign-in.
+- Ask for consent before every authorization. The page names the app and the
+  address it returns to; an existing session no longer grants access by itself.
+- Send a content security policy and frame, referrer and cache headers on
+  sign-in pages.
+
+### Changed
+- Describe what each tool does, what it returns and what it costs, without
+  directing the assistant. Shorten the server instructions to match.
+- Correct the example indicator names, which the data source does not offer.
+- Allow the `https://claude.com` origin on `/mcp`.
+- Replace the link to a missing `/setup` page with reconnect instructions.
+
 ## [0.8.1] — 2026-12-26
 
 ### MCP 0.8.1 and plugin 0.6.1

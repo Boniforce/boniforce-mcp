@@ -71,7 +71,8 @@ manager or sign up at [boniforce.de](https://www.boniforce.de).
 1. **Settings → Connectors → Add custom connector**.
 2. Paste `https://mcp.boniforce.de/mcp` and save.
 3. Claude opens a browser tab on `mcp.boniforce.de/oauth/login`.
-4. Paste your Boniforce API key. Done — the tools appear in your sidebar.
+4. Paste your Boniforce API key, check the app and address shown, and select
+   **Allow access**. The tools then appear in Claude.
 
 The key is validated against `api.boniforce.de` on submission, encrypted
 at rest, and bound to your Claude account via OAuth.
@@ -143,7 +144,7 @@ want in German or English.
 | `get_branch_history` | Monthly score history (1–24 months) |
 | `get_branch_news` | Current month's AI briefing (drivers, risks, outlook) |
 | `get_branch_insolvency_history` | Destatis insolvency series (1–36 months) |
-| `get_branch_indicator_history` | One indicator (ifo, PMI, ZEW…) over time |
+| `get_branch_indicator_history` | One indicator (insolvencies, new orders, production…) over time |
 | `list_branch_indicators` | Catalogue of available indicators |
 | `get_sectorbench_meta` | Data freshness (last refresh, coverage) |
 
@@ -197,8 +198,8 @@ and pastes their own Boniforce API key. Sessions are isolated by key
 identity (`sha256(api_key)`).
 
 **What sectors are covered by Sectorbench?**
-The 10 listed above. Data sources include Destatis (insolvencies), ifo,
-S&P Global PMI, Eurostat, and Bundesbank.
+The 10 listed above. Data sources include Destatis (insolvencies), Eurostat,
+Bundesbank and the Federal Employment Agency.
 
 **Does it work on free Claude / free ChatGPT plans?**
 Plugin and connector availability depends on the account and workspace settings.
@@ -230,7 +231,7 @@ report with no score or credit limit.
 - Per-user JWT, 1 h TTL, audience-bound to `mcp.boniforce.de/mcp`.
 - API keys stored Fernet-encrypted; user identity is `sha256(api_key)`.
 - TLS terminated at Caddy + Let's Encrypt.
-- Origin allowlist on `/mcp`: `claude.ai`, `chatgpt.com`, issuer.
+- Origin allowlist on `/mcp`: `claude.ai`, `claude.com`, `chatgpt.com`, issuer.
 
 Full privacy policy:
 [boniforce.de/datenschutzerklaerung-2/](https://www.boniforce.de/datenschutzerklaerung-2/).

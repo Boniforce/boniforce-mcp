@@ -184,7 +184,7 @@ auf. Beispiel-Fragen:
 
 > *"Score-Verlauf der Logistik-Branche der letzten 12 Monate, bitte mit Trend-Bewertung."*
 
-> *"Welche Indikatoren gibt's für Healthcare? Dann zeig mir den ifo-Index Verlauf."*
+> *"Welche Indikatoren gibt's für Healthcare? Dann zeig mir den Verlauf der Insolvenzfälle."*
 
 > *"Wie aktuell sind die Sectorbench-Daten gerade?"*
 
@@ -399,6 +399,7 @@ npx @modelcontextprotocol/inspector http://localhost:8000/mcp
 | `/oauth/register`                              | Dynamic Client Registration (RFC 7591) |
 | `/oauth/authorize`                             | OAuth authorization (PKCE)             |
 | `/oauth/login`                                 | API-key validation form                |
+| `/oauth/consent`                               | Allow or refuse an app's access        |
 | `/oauth/token`                                 | Token endpoint                         |
 | `/jwks.json`                                   | JSON Web Key Set                       |
 

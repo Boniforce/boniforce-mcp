@@ -39,12 +39,13 @@ async def test_mcp_rejects_disallowed_origin(client):
     assert body["error"] == "origin_not_allowed"
 
 
-async def test_mcp_accepts_claude_origin(client):
+@pytest.mark.parametrize("origin", ["https://claude.ai", "https://claude.com"])
+async def test_mcp_accepts_claude_origin(client, origin):
     # Allowed origin passes the middleware; still hits auth so we expect
     # something other than 403 (most likely 401/406 from FastMCP).
     r = await client.post(
         "/mcp",
-        headers={"Origin": "https://claude.ai"},
+        headers={"Origin": origin},
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
     )
     assert r.status_code != 403

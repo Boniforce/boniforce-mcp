@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import secrets
 import time
 import uuid
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -181,23 +182,141 @@ def _read_session(request: Request) -> str | None:
 
 # ---------------- HTML helpers ----------------
 
-def _apikey_page(redirect_to: str, error: str | None = None) -> str:
-    err = (
-        f'<p style="color:#d52b2a;margin:0 0 12px">{error}</p>' if error else ""
+_PAGE_STYLE = """body{font-family:system-ui,sans-serif;max-width:460px;margin:80px auto;padding:24px}
+textarea{width:100%;padding:10px;margin:6px 0 14px;border:1px solid #ccc;border-radius:6px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;box-sizing:border-box}
+button{width:100%;padding:10px;margin:0 0 10px;background:#009485;color:#fff;border:0;border-radius:6px;font-size:15px;cursor:pointer}
+button.secondary{background:#fff;color:#333;border:1px solid #ccc}
+h1{margin:0 0 8px;font-size:20px} p.hint{color:#666;font-size:13px;margin:0 0 18px;line-height:1.5}
+p.error{color:#d52b2a;margin:0 0 12px} p.warning{color:#8a4b00;font-size:13px;line-height:1.5}
+.destination{font-weight:600;overflow-wrap:anywhere}"""
+
+_AUTHORIZE_PREFIX = "/oauth/authorize?"
+
+
+def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
+    """Render an auth page. `body` must already be escaped.
+
+    form-action is left out on purpose: browsers apply it to the redirect
+    chain after a form post, which would block the return to the client.
+    """
+    return HTMLResponse(
+        f"""<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>{html.escape(title)}</title><style>{_PAGE_STYLE}</style></head><body>
+{body}</body></html>""",
+        status_code=status_code,
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "base-uri 'none'; frame-ancestors 'none'"
+            ),
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
     )
-    return f"""<!doctype html><html><head><meta charset=utf-8>
-<title>Boniforce MCP — Connect</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:460px;margin:80px auto;padding:24px}}
-textarea{{width:100%;padding:10px;margin:6px 0 14px;border:1px solid #ccc;border-radius:6px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;box-sizing:border-box}}
-button{{width:100%;padding:10px;background:#009485;color:#fff;border:0;border-radius:6px;font-size:15px;cursor:pointer}}
-h1{{margin:0 0 8px;font-size:20px}} p.hint{{color:#666;font-size:13px;margin:0 0 18px;line-height:1.5}}
-a{{color:#009485}}</style></head><body>
-<h1>Connect Boniforce to Claude / ChatGPT</h1>
-<p class=hint>Paste your <strong>Boniforce API key</strong> below. It is the only credential needed — we validate it against your Boniforce account and store it encrypted. You can revoke it any time from the Boniforce dashboard.</p>
+
+
+def _safe_continue(value: str) -> str | None:
+    """Only this server's own authorization endpoint may follow a login."""
+    if not value.startswith(_AUTHORIZE_PREFIX):
+        return None
+    if any(ord(ch) < 0x20 or ch == "\\" for ch in value):
+        return None
+    return value
+
+
+def _apikey_page(
+    redirect_to: str, error: str | None = None, status_code: int = 200
+) -> HTMLResponse:
+    err = f"<p class=error>{html.escape(error)}</p>" if error else ""
+    return _page(
+        "Boniforce MCP — Connect",
+        f"""<h1>Sign in to Boniforce</h1>
+<p class=hint>Paste your <strong>Boniforce API key</strong> below. We validate it against your Boniforce account and store it encrypted. On the next page you choose whether to give an app access. You can revoke the key any time from the Boniforce dashboard.</p>
 {err}<form method=POST action="/oauth/login">
-<input type=hidden name=continue value="{redirect_to}">
+<input type=hidden name=continue value="{html.escape(redirect_to, quote=True)}">
 <label>Boniforce API key<textarea name=token rows=3 required autofocus placeholder="sk_live-..."></textarea></label>
-<button>Connect</button></form></body></html>"""
+<button>Continue</button></form>""",
+        status_code,
+    )
+
+
+def _redirect_destination(redirect_uri: str) -> tuple[str, bool]:
+    """Return what to show for the redirect target, and whether it is loopback."""
+    try:
+        parts = urlsplit(redirect_uri)
+        host = parts.hostname
+    except ValueError:
+        return redirect_uri, False
+    if parts.scheme not in ("http", "https") or not host:
+        return redirect_uri, False
+    return host, host in ("localhost", "127.0.0.1", "::1")
+
+
+def _consent_page(client_name: str, redirect_uri: str, consent: str) -> HTMLResponse:
+    destination, loopback = _redirect_destination(redirect_uri)
+    warning = (
+        "<p class=warning>This app runs on your own computer. Continue only if "
+        "you just started connecting it yourself.</p>"
+        if loopback
+        else ""
+    )
+    return _page(
+        "Boniforce MCP — Allow access",
+        f"""<h1>Allow access to your Boniforce account?</h1>
+<p>An app that calls itself <strong>{html.escape(client_name)}</strong> wants to connect. You will be sent to:</p>
+<p class=destination>{html.escape(destination)}</p>
+<p class=hint>It will be able to read your reports and company data, and to start searches and reports that use your Boniforce credits. It does not receive your API key. The app chose its own name, so check the address above before you allow access.</p>
+{warning}<form method=POST action="/oauth/consent">
+<input type=hidden name=consent value="{html.escape(consent, quote=True)}">
+<button name=decision value=allow>Allow access</button>
+<button name=decision value=deny class=secondary>Cancel</button></form>""",
+    )
+
+
+def _issue_consent(user_id: str, request_params: dict[str, str]) -> str:
+    """Bind the pending request to the signed-in user, so that another site
+    cannot submit the consent form on the user's behalf."""
+    now = int(time.time())
+    return jwt.encode(
+        {
+            "iss": get_settings().issuer,
+            "sub": user_id,
+            "iat": now,
+            "exp": now + 600,
+            "purpose": "consent",
+            "request": request_params,
+        },
+        _load_private_key(),
+        algorithm="RS256",
+    )
+
+
+def _read_consent(raw: str, user_id: str) -> dict[str, str] | None:
+    try:
+        payload = jwt.decode(
+            raw,
+            _load_private_key().public_key(),
+            algorithms=["RS256"],
+            issuer=get_settings().issuer,
+            options={"require": ["exp", "sub"]},
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("purpose") != "consent" or payload.get("sub") != user_id:
+        return None
+    return payload["request"]
+
+
+def _client_redirect(redirect_uri: str, params: dict[str, str]) -> RedirectResponse:
+    sep = "&" if "?" in redirect_uri else "?"
+    return RedirectResponse(
+        f"{redirect_uri}{sep}{urlencode(params)}",
+        status_code=303,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 # ---------------- Route handlers ----------------
@@ -293,7 +412,7 @@ async def register_client(request: Request) -> JSONResponse:
     return JSONResponse(resp, status_code=201)
 
 
-# ---- /oauth/authorize: GET shows login (or BF-link) form, then redirects with ?code= ----
+# ---- /oauth/authorize: GET shows the login form, then the consent page. /oauth/consent mints the code. ----
 
 async def authorize(request: Request) -> Response:
     params = request.query_params
@@ -330,24 +449,48 @@ async def authorize(request: Request) -> Response:
     if not user_id:
         # Show API-key form; preserve full /authorize URL as continue.
         cont = f"/oauth/authorize?{urlencode(params)}"
-        return HTMLResponse(_apikey_page(cont))
+        return _apikey_page(cont)
 
-    # Token-based session implies BF token is already linked. All good: mint code.
+    pending = {
+        "client_id": client_id,
+        "redirect_uri": params["redirect_uri"],
+        "code_challenge": params.get("code_challenge", ""),
+        "code_challenge_method": params.get("code_challenge_method", "none"),
+        "scope": params.get("scope", "mcp"),
+    }
+    if "state" in params:
+        pending["state"] = params["state"]
+    return _consent_page(
+        client.client_name, params["redirect_uri"], _issue_consent(user_id, pending)
+    )
+
+
+async def consent(request: Request) -> Response:
+    """Mint an authorization code, only after the user allows this client."""
+    form = await request.form()
+    user_id = _read_session(request)
+    pending = _read_consent(str(form.get("consent") or ""), user_id) if user_id else None
+    if pending is None:
+        return _page(
+            "Boniforce MCP — Expired",
+            "<h1>This request has expired</h1><p>Go back to your app and connect Boniforce again.</p>",
+            400,
+        )
+    state = {"state": pending["state"]} if "state" in pending else {}
+    if form.get("decision") != "allow":
+        return _client_redirect(pending["redirect_uri"], {"error": "access_denied", **state})
+
     code = secrets.token_urlsafe(32)
     await storage.save_auth_code(
         code=code,
-        client_id=client_id,
+        client_id=pending["client_id"],
         user_id=user_id,
-        code_challenge=params.get("code_challenge", ""),
-        code_challenge_method=params.get("code_challenge_method", "none"),
-        redirect_uri=params["redirect_uri"],
-        scope=params.get("scope", "mcp"),
+        code_challenge=pending["code_challenge"],
+        code_challenge_method=pending["code_challenge_method"],
+        redirect_uri=pending["redirect_uri"],
+        scope=pending["scope"],
     )
-    sep = "&" if "?" in params["redirect_uri"] else "?"
-    target = f"{params['redirect_uri']}{sep}code={code}"
-    if "state" in params:
-        target += "&" + urlencode({"state": params["state"]})
-    return RedirectResponse(target, status_code=302)
+    return _client_redirect(pending["redirect_uri"], {"code": code, **state})
 
 
 async def login(request: Request) -> Response:
@@ -358,12 +501,16 @@ async def login(request: Request) -> Response:
     import httpx
 
     form = await request.form()
-    token = (form.get("token") or "").strip()
-    cont = form.get("continue") or "/"
-    if not token:
-        return HTMLResponse(
-            _apikey_page(cont, error="API key is required"), status_code=400
+    token = str(form.get("token") or "").strip()
+    cont = _safe_continue(str(form.get("continue") or ""))
+    if cont is None:
+        return _page(
+            "Boniforce MCP — Invalid request",
+            "<h1>This sign-in link is not valid</h1><p>Go back to your app and connect Boniforce again.</p>",
+            400,
         )
+    if not token:
+        return _apikey_page(cont, error="API key is required", status_code=400)
 
     api_base = get_settings().api_base.rstrip("/")
     try:
@@ -373,25 +520,13 @@ async def login(request: Request) -> Response:
                 headers={"Authorization": f"Bearer {token}"},
             )
     except httpx.HTTPError:
-        return HTMLResponse(
-            _apikey_page(cont, error="Could not reach Boniforce. Try again."),
-            status_code=502,
-        )
+        return _apikey_page(cont, error="Could not reach Boniforce. Try again.", status_code=502)
     if resp.status_code in (401, 403):
-        return HTMLResponse(
-            _apikey_page(cont, error="Boniforce rejected this API key. Check it and retry."),
-            status_code=401,
-        )
+        return _apikey_page(cont, error="Boniforce rejected this API key. Check it and retry.", status_code=401)
     if resp.status_code >= 500:
-        return HTMLResponse(
-            _apikey_page(cont, error=f"Boniforce returned {resp.status_code}. Try again later."),
-            status_code=502,
-        )
+        return _apikey_page(cont, error=f"Boniforce returned {resp.status_code}. Try again later.", status_code=502)
     if resp.status_code != 200:
-        return HTMLResponse(
-            _apikey_page(cont, error=f"Unexpected validation response ({resp.status_code})."),
-            status_code=400,
-        )
+        return _apikey_page(cont, error=f"Unexpected validation response ({resp.status_code}).", status_code=400)
 
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     user = await storage.upsert_token_user(token_hash, token)
@@ -503,5 +638,6 @@ def routes() -> list[Route]:
         Route("/oauth/register", register_client, methods=["POST"]),
         Route("/oauth/authorize", authorize, methods=["GET"]),
         Route("/oauth/login", login, methods=["POST"]),
+        Route("/oauth/consent", consent, methods=["POST"]),
         Route("/oauth/token", token, methods=["POST"]),
     ]
