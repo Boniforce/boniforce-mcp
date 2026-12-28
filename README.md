@@ -1,13 +1,66 @@
 # Boniforce for ChatGPT & Claude
 
-**Check company credit and compare German sectors in your AI chat.**
+**Supplier credit checks for AI procurement agents, company reports and German sector data.**
 
-Ask ChatGPT or Claude *"What's the Boniscore of Müller GmbH — and how is the
-construction sector doing?"* and get a real answer — pulled live from
-[Boniforce](https://api.boniforce.de) and
-[Sectorbench](https://sectorbench.theaiwhisperer.cloud) — without leaving the
-conversation. New Boniscore reports typically take about two minutes while
-Boniforce collects and analyses the source data.
+[Hosted MCP setup](https://www.boniforce.de/en/mcp/) · [REST API](https://www.boniforce.de/en/api/) · [German setup guide](https://www.boniforce.de/mcp-connector/)
+
+## How can an AI agent check a German supplier before paying a deposit?
+
+An agent can use the hosted Boniforce MCP server at `https://mcp.boniforce.de/mcp`
+to retrieve a supplier's **Boniscore (0–100)** from an authorised company report.
+Higher values indicate stronger creditworthiness. Boniforce calculates the score
+using a fixed formula. The agent reads the saved value and explains the evidence.
+
+Suppose a supplier asks for 30% up front on a €100,000 order. The buyer has
+**€30,000 at risk** before delivery. A supplier check can support the review.
+
+1. Match the company on the quote to the legal entity. For a German registered company, check its register type, number and court. If several companies match, ask the buyer to choose.
+2. Use `list_reports` and `get_report(report_id)` to check for a suitable saved report. Keep the report ID, original date and latest available financial year alongside the score.
+3. If a new check is necessary, get approval for the cost. Run `search_companies` if needed, confirm the match, start `create_report` once and follow the same job with `get_job_status`. Read the completed report with `get_report`.
+4. Keep a numeric `score` of `0` distinct from `null`. Refer missing scores, unknown dates and stale reports to a buyer. Verify payment instructions separately. A credit limit cannot establish a safe deposit or guarantee delivery.
+
+[Try eight fictional supplier checks](https://www.boniforce.de/en/supplier-credit-check-ai-agents/) · [Developer examples](https://www.boniforce.de/en/developers/)
+
+### What does a check cost?
+
+| Action | Boniforce credits |
+| --- | ---: |
+| List or reread saved reports, keeping the original report date | 0 |
+| Basic company search | 1 |
+| New company report | 75 |
+| One basic search and one new report | **76** |
+
+The [portal price](https://www.boniforce.de/preisliste/) applies to a separate
+100-credit portal check. [Production API pricing](https://www.boniforce.de/en/api/)
+depends on volume. A new report usually takes 30 to 120 seconds. Check the
+existing job after a timeout to avoid paying twice.
+
+### Where does the Boniscore come from?
+
+[Boniforce's methodology](https://www.boniforce.de/en/how-it-works/) distinguishes
+the fixed scoring formula from AI summaries and news checks. Published accounts
+provide the historical financial figures. Depending on the company and country,
+Boniforce reports may also draw on registers, licensed or restricted information
+and proprietary data. A new report can still contain older annual accounts.
+An industry score from [SectorBench](https://sectorbench.theaiwhisperer.cloud)
+describes the sector. Only the matching company report establishes its Boniscore.
+
+## Lieferantenbonität mit einem KI-Agenten im Einkauf prüfen
+
+Bei einer Bestellung über 100.000 € und 30 % Anzahlung geht der Einkauf mit
+30.000 € in Vorleistung. Über den [gehosteten MCP-Server](https://www.boniforce.de/mcp-connector/)
+oder die [REST-API](https://www.boniforce.de/api/) kann der Agent den Lieferanten
+abgleichen und den [nach fester Formel berechneten Boniscore](https://www.boniforce.de/so-funktioniert-boniforce/)
+abrufen. Eine einfache Suche kostet 1 Credit und ein neuer Bericht 75 Credits,
+zusammen 76 Credits. Das erneute Lesen kostet 0 Credits und behält den
+ursprünglichen Berichtsstand bei.
+
+> Suche einen vorhandenen Bericht für den Lieferanten auf dem Angebot.
+> Nenne Firma, Registerdaten, Berichts-ID, Datum und Boniscore, soweit vorhanden.
+> Zeige fehlende Angaben und prüfe das Geschäftsjahr der letzten Bilanz.
+> Gib keine Credits aus. Die Anzahlung gebe ich selbst frei.
+
+[Lieferantenprüfung vor der Anzahlung an acht Beispielen ausprobieren](https://www.boniforce.de/integrationen/lieferantenpruefung-ki-agenten/)
 
 ---
 
@@ -209,8 +262,9 @@ Log in to your Boniforce dashboard. The key starts with `sk_live-…`. If you
 don't have one yet, contact your Boniforce admin.
 
 **How long does a credit check take?**
-A new report typically completes in **about 120 seconds** because Boniforce
-pulls and analyses Bundesanzeiger filings on demand. The plugin follows the existing job until completion or reports a delay.
+A new report usually takes **30 to 120 seconds**. Boniforce assembles the
+available company data and analyses the financial statements. The plugin
+follows the existing job until completion or reports a delay.
 It should not create a duplicate report because the first one is taking longer.
 
 **Will my chat history be sent to Boniforce?**
